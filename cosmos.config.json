@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json.schemastore.org/cosmos-config",
+  "plugins": ["react-cosmos-plugin-vite"],
+  "fixturesDir": "src/examples",
+  "fixtureFileSuffix": "fixture",
+  "vite": {
+    "configPath": "./vite.config.ts"
+  }
+}
