@@ -14,7 +14,8 @@ interface ContactSnapshot {
   movers: string[]
 }
 
-export type HighlightKind = "rotation" | "obstruction"
+export const PLACEMENT_WARNING_COLOR = "#ee3549"
+export type HighlightKind = "rotation" | "obstruction" | "off-board-rotation"
 
 // Moving an existing placement as a rigid group preserves the relation between
 // the two footprints, including when both are flipped to the other face.
@@ -174,14 +175,15 @@ export class PartHighlights {
     const existing = styles.get(kind)
     if (existing) return existing
     const material = original.clone()
-    if (kind === "rotation") {
+    if (kind !== "obstruction") {
       material.transparent = true
       material.depthWrite = false
       material.forceSinglePass = true
       material.opacity = original.opacity * this.rotationOpacity
       this.rotationMaterials.set(material, original.opacity)
-    } else {
-      const color = new Color("#ee3549")
+    }
+    if (kind !== "rotation") {
+      const color = new Color(PLACEMENT_WARNING_COLOR)
       if ("color" in material && material.color instanceof Color)
         material.color.lerp(color, 0.97)
       if ("emissive" in material && material.emissive instanceof Color) {

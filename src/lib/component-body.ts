@@ -46,9 +46,12 @@ export function convexHull<T extends Point>(points: T[]) {
   return chain(sorted).concat(chain(sorted.reverse()))
 }
 
-// Capture the authored mesh matrices before a saved placement is applied. Mesh
-// positions already include supplier offsets and the native viewer's alignment.
-export function createComponentBody(roots: readonly Object3D[]) {
+// A supplier model can finish loading after the component has already moved.
+// Its world-space vertices and the placement they were captured at must agree.
+export function createComponentBody(
+  roots: readonly Object3D[],
+  capturedAt: Pose,
+) {
   const pieces: MeshPiece[] = []
   for (const root of roots) {
     root.updateWorldMatrix(true, true)
@@ -92,7 +95,7 @@ export function createComponentBody(roots: readonly Object3D[]) {
   }
   let hull: Point[] | undefined
   return {
-    outsideOutline(part: Pose, pose: Pose, board: BoardBoundary, box?: Box3) {
+    outsideOutline(pose: Pose, board: BoardBoundary, box?: Box3) {
       // Most parts stay far from the perimeter. Their broad-phase XY box can
       // prove containment even though it cannot prove an overhang.
       if (box && !box.isEmpty()) {
@@ -112,7 +115,7 @@ export function createComponentBody(roots: readonly Object3D[]) {
             points.push(vertex(piece, i))
         hull = convexHull(points)
       }
-      const transform = footprintFrame(part, pose).apply,
+      const transform = footprintFrame(capturedAt, pose).apply,
         outline = hull.map(transform)
       if (!footprintCrossesEdge(outline, board)) return null
       if (outline.some((p) => !onBoard(p, board))) return outline
