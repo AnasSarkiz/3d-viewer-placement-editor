@@ -9,6 +9,7 @@ import {
   type MoveHandle,
 } from "./move-gizmo"
 import {
+  PLACEMENT_WARNING_COLOR,
   ROTATION_OPACITY,
   PartHighlights,
   type CourtyardContacts,
@@ -458,6 +459,10 @@ export class PlacementOverlay {
       else this.drawFixedObstruction(id, side)
     }
     for (const id of rotating) styles.set(id, "rotation")
+    for (const id of this.edgeWarnings) {
+      if (this.model.isVisible(id))
+        styles.set(id, rotating.has(id) ? "off-board-rotation" : "obstruction")
+    }
     const recover = motion ? Math.max(0, (motion.progress - 0.6) / 0.4) : 0
     this.highlights.update(
       styles,
@@ -507,7 +512,7 @@ export class PlacementOverlay {
     }
     const multiple = visible.length > 1
     this.drawKeepoutOutlines(inside, "#ffbc55", !multiple)
-    this.drawKeepoutOutlines(outside, "#f18132", !multiple)
+    this.drawKeepoutOutlines(outside, PLACEMENT_WARNING_COLOR, !multiple)
     if (!marquee && multiple)
       this.drawGroupBounds(visible, [...inside, ...outside])
     if (settings.showGuides && !marquee) {

@@ -8,7 +8,7 @@ import {
   type Object3D,
 } from "three"
 import {
-  footprintCrossesEdge,
+  isFootprintOffBoard,
   onBoard,
   type BoardBoundary,
 } from "./board-boundary"
@@ -46,9 +46,12 @@ export function convexHull<T extends Point>(points: T[]) {
   return chain(sorted).concat(chain(sorted.reverse()))
 }
 
-// Capture the authored mesh matrices before a saved placement is applied. Mesh
-// positions already include supplier offsets and the native viewer's alignment.
-export function createComponentBody(roots: readonly Object3D[]) {
+// A supplier model can finish loading after the component has already moved.
+// Its world-space vertices and the placement they were captured at must agree.
+export function createComponentBody(
+  roots: readonly Object3D[],
+  capturedAt: Pose,
+) {
   const pieces: MeshPiece[] = []
   for (const root of roots) {
     root.updateWorldMatrix(true, true)
@@ -90,11 +93,13 @@ export function createComponentBody(roots: readonly Object3D[]) {
     ).applyMatrix4(piece.matrix)
     return { x: v.x, y: v.y }
   }
+  const sample = vertex(pieces[0], pieces[0].first)
   let hull: Point[] | undefined
   return {
-    outsideOutline(part: Pose, pose: Pose, board: BoardBoundary, box?: Box3) {
-      // Most parts stay far from the perimeter. Their broad-phase XY box can
-      // prove containment even though it cannot prove an overhang.
+    isOffBoard(pose: Pose, board: BoardBoundary, box?: Box3) {
+      const transform = footprintFrame(capturedAt, pose).apply
+      if (onBoard(transform(sample), board)) return false
+      // A disjoint bounding box rules out contact with every mesh in the part.
       if (box && !box.isEmpty()) {
         const { min, max } = box
         const corners = [
@@ -103,7 +108,7 @@ export function createComponentBody(roots: readonly Object3D[]) {
           { x: max.x, y: max.y },
           { x: min.x, y: max.y },
         ]
-        if (!footprintCrossesEdge(corners, board)) return null
+        if (isFootprintOffBoard(corners, board)) return true
       }
       if (!hull) {
         const points = []
@@ -112,19 +117,18 @@ export function createComponentBody(roots: readonly Object3D[]) {
             points.push(vertex(piece, i))
         hull = convexHull(points)
       }
-      const transform = footprintFrame(part, pose).apply,
-        outline = hull.map(transform)
-      if (!footprintCrossesEdge(outline, board)) return null
-      if (outline.some((p) => !onBoard(p, board))) return outline
-      // A concave board can have a notch in the empty gap between pins.
-      // Only the actual projected triangles can resolve this case.
+      const outline = hull.map(transform)
+      if (outline.some((p) => onBoard(p, board))) return false
+      if (isFootprintOffBoard(outline, board)) return true
+      // The perimeter can pass between pins or through a gap in the housing.
+      // Check the actual faces when only the convex hull appears to overlap.
       for (const piece of pieces) {
         for (let i = piece.first; i + 2 < piece.last; i += 3) {
           const face = [i, i + 1, i + 2].map((j) => transform(vertex(piece, j)))
-          if (footprintCrossesEdge(face, board)) return outline
+          if (!isFootprintOffBoard(face, board)) return false
         }
       }
-      return null
+      return true
     },
   }
 }

@@ -95,6 +95,13 @@ function prepare(board: BoardBoundary) {
   return profile
 }
 
+function rayCrossesEdge(p: Point, a: Point, b: Point) {
+  return (
+    a.y > p.y !== b.y > p.y &&
+    p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y)
+  )
+}
+
 function contains(p: Point, profile: BoundaryProfile) {
   let inside = false
   for (const e of profile.edges) {
@@ -105,11 +112,7 @@ function contains(p: Point, profile: BoundaryProfile) {
       Math.abs(cross(e.dx, e.dy, p.x - e.a.x, p.y - e.a.y)) <= EPS * e.length
     )
       return true
-    if (
-      e.a.y > p.y !== e.b.y > p.y &&
-      p.x < e.a.x + (e.dx * (p.y - e.a.y)) / e.dy
-    )
-      inside = !inside
+    if (rayCrossesEdge(p, e.a, e.b)) inside = !inside
   }
   return inside
 }
@@ -117,6 +120,60 @@ function contains(p: Point, profile: BoundaryProfile) {
 export function onBoard(point: Point, board: BoardBoundary) {
   const profile = prepare(board)
   return !profile || contains(point, profile)
+}
+
+function strictlyOnOneSide(a: number, b: number, tolerance: number) {
+  return (a > tolerance && b > tolerance) || (a < -tolerance && b < -tolerance)
+}
+
+export function isFootprintOffBoard(
+  points: readonly Point[],
+  board: BoardBoundary,
+) {
+  const profile = prepare(board)
+  if (!points.length || !profile || contains(points[0], profile)) return false
+
+  // Disjoint perimeters can also mean one polygon entirely contains the other.
+  const boardPoint = profile.edges[0].a
+  let enclosesBoard = false
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i],
+      b = points[(i + 1) % points.length]
+    if (rayCrossesEdge(boardPoint, a, b)) enclosesBoard = !enclosesBoard
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      tolerance = EPS * Math.hypot(dx, dy)
+    const minX = Math.min(a.x, b.x),
+      maxX = Math.max(a.x, b.x)
+    const minY = Math.min(a.y, b.y),
+      maxY = Math.max(a.y, b.y)
+    for (const edge of profile.edges) {
+      if (
+        maxX < edge.minX ||
+        minX > edge.maxX ||
+        maxY < edge.minY ||
+        minY > edge.maxY
+      )
+        continue
+      if (
+        strictlyOnOneSide(
+          cross(dx, dy, edge.a.x - a.x, edge.a.y - a.y),
+          cross(dx, dy, edge.b.x - a.x, edge.b.y - a.y),
+          tolerance,
+        )
+      )
+        continue
+      if (
+        !strictlyOnOneSide(
+          cross(edge.dx, edge.dy, a.x - edge.a.x, a.y - edge.a.y),
+          cross(edge.dx, edge.dy, b.x - edge.a.x, b.y - edge.a.y),
+          EPS * edge.length,
+        )
+      )
+        return false
+    }
+  }
+  return !enclosesBoard
 }
 
 export function footprintCrossesEdge(
