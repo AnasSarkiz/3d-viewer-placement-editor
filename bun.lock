@@ -6,7 +6,7 @@
       "name": "@tscircuit/circuit-json-3d-placement-viewer",
       "devDependencies": {
         "@biomejs/biome": "^2.5.15",
-        "@tscircuit/3d-viewer": "github:tscircuit/3d-viewer#6169872455a06df65f005e5eb12699335e68568d",
+        "@tscircuit/3d-viewer": "0.0.655",
         "@tscircuit/circuit-json-util": "0.0.137",
         "@tscircuit/copper-pour-solver": "^0.0.74",
         "@tscircuit/core": "0.0.2491",
@@ -343,7 +343,7 @@
 
     "@thednp/dommatrix": ["@thednp/dommatrix@3.1.4", "", {}, "sha512-vNI1uA4My/z4Z7btrPsQ9mEV/ZC1bzl2ZdXPIHZiY3U6fHREKDFdNA97Z9VE57dzavgG9FHQZ5EKkpLBbwGx7g=="],
 
-    "@tscircuit/3d-viewer": ["@tscircuit/3d-viewer@github:tscircuit/3d-viewer#6169872", { "dependencies": { "@jscad/regl-renderer": "^2.6.12", "@jscad/stl-serializer": "^2.1.20", "@tscircuit/cableprinter": "^0.0.6", "circuit-json": "^0.0.548", "circuit-to-canvas": "^0.0.139", "jscad-electronics": "^0.0.213", "react-hot-toast": "^2.6.0", "three": "^0.165.0", "three-stdlib": "^2.36.0", "troika-three-text": "^0.52.4" }, "peerDependencies": { "@tscircuit/circuit-json-util": "*", "@tscircuit/core": ">=0.0.2234", "react": "19.1.0", "react-dom": "19.1.0", "zod": "*" } }, "tscircuit-3d-viewer-6169872", "sha512-o2TqAQOlq6RxW7vAGh7OkhXhJeqY7ArzoU9S0GsIY65HHbTe0XEYS+toaEag5CFm8NkV49kWqXCcX8VqF4uIOQ=="],
+    "@tscircuit/3d-viewer": ["@tscircuit/3d-viewer@0.0.655", "", { "dependencies": { "@jscad/regl-renderer": "^2.6.12", "@jscad/stl-serializer": "^2.1.20", "@tscircuit/cableprinter": "^0.0.6", "circuit-json": "^0.0.548", "circuit-to-canvas": "^0.0.139", "jscad-electronics": "^0.0.213", "react-hot-toast": "^2.6.0", "three": "^0.165.0", "three-stdlib": "^2.36.0", "troika-three-text": "^0.52.4" }, "peerDependencies": { "@tscircuit/circuit-json-util": "*", "@tscircuit/core": ">=0.0.2234", "react": "19.1.0", "react-dom": "19.1.0", "zod": "*" } }, "sha512-7RXmMmjfgd1N9jKVZ/ITUJfaxT6g0COWgXFLTf2lMPg/wFK8RsbzYMmJvVdMpYZTFV3GcZLIjjhWb1I/d4NVng=="],
 
     "@tscircuit/alphabet": ["@tscircuit/alphabet@0.0.25", "", { "peerDependencies": { "typescript": "^5.0.0" } }, "sha512-PWLjptI6AlLEtF/wjN1N8uC+n3G7vtg0j3xKE1fgWHDhahtnlQRqHDrtPSLlkIR9aJjRfjplzLuaUEaCRvJmZA=="],
 

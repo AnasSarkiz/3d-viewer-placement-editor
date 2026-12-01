@@ -26,7 +26,6 @@
     "**/*.css"
   ],
   "scripts": {
-    "prepare": "bun run scripts/prepare-viewer-preview.ts",
     "start": "cosmos",
     "cosmos": "cosmos",
     "cosmos-export": "cosmos-export",
@@ -42,7 +41,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.15",
-    "@tscircuit/3d-viewer": "github:tscircuit/3d-viewer#6169872455a06df65f005e5eb12699335e68568d",
+    "@tscircuit/3d-viewer": "0.0.655",
     "@tscircuit/circuit-json-util": "0.0.137",
     "@tscircuit/core": "0.0.2491",
     "@tscircuit/copper-pour-solver": "^0.0.74",
