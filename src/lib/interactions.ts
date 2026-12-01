@@ -1,5 +1,5 @@
 import type { Box3 } from "three"
-import { footprintCrossesEdge, onBoard } from "./board-boundary"
+import { isFootprintOffBoard } from "./board-boundary"
 import { createComponentBody } from "./component-body"
 import { pickMoveHandle, type BoardAxis, type MoveHandle } from "./move-gizmo"
 import type { NativeViewer, ViewName } from "./native-viewer"
@@ -414,22 +414,10 @@ export class NativePlacementInteractions {
           box.expandByObject(root)
         this.boxes.set(id, box)
       } else if (!boardChanged) continue
-      // Preserve intentional overhangs on authored, board-mounted connectors.
-      // Authored parts centered off the board still need the perimeter check.
-      const changed =
-        pose !== this.model.poses[id] || this.model.placementChanged(id)
-      if (
-        !this.model.boardEdits.resized &&
-        !changed &&
-        onBoard(p.nativePcb.center, board)
-      ) {
-        this.edgeWarnings.delete(id)
-        continue
-      }
       const body = this.bodies.get(id)
       const outside = body
-        ? body.outsideOutline(pose, board, this.boxes.get(id))
-        : footprintCrossesEdge(footprintCorners(p, pose), board)
+        ? body.isOffBoard(pose, board, this.boxes.get(id))
+        : isFootprintOffBoard(footprintCorners(p, pose), board)
       if (outside) this.edgeWarnings.add(id)
       else this.edgeWarnings.delete(id)
     }
