@@ -1,6 +1,5 @@
 import { rm } from "node:fs/promises"
 import { build } from "esbuild"
-import { placementViewerEsbuildBridge } from "./viewer-bridge"
 
 const outdir = "dist"
 
@@ -17,6 +16,4 @@ await build({
   sourcemap: true,
   loader: { ".wasm": "dataurl" },
   external: ["react", "react-dom", "node:module", "node:fs", "node:path"],
-  // The renderer needs the scene and camera hooks provided by this plugin.
-  plugins: [placementViewerEsbuildBridge()],
 })

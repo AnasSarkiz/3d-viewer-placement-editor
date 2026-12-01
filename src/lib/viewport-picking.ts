@@ -113,7 +113,7 @@ export class ViewportPicking {
       ) {
         pick = this.firstVisibleMesh(
           this.projection.raycaster.intersectObjects(
-            this.native.rootObject.children,
+            [...this.native.getBoardObjects(), ...roots],
             true,
           ),
           side,

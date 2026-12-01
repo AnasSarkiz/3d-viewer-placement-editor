@@ -91,11 +91,12 @@ export function createBoardSurface(
     })
   }
   const patched = new Set<Material>()
-  const body = native.rootObject.getObjectByName("board-geom")
-  const group = body?.parent ?? native.rootObject.getObjectByName("board")
+  let bodyMaterial: Material | undefined
   function visit(o: Object3D) {
     if (o.userData.cad_component_id) return
     if (o instanceof T.Mesh) {
+      if (!bodyMaterial && o.material instanceof T.MeshStandardMaterial)
+        bodyMaterial = o.material
       const materials: Material[] = [o.material].flat()
       for (const mat of materials) {
         if (!patched.has(mat)) {
@@ -106,16 +107,12 @@ export function createBoardSurface(
     }
     for (const child of o.children) visit(child)
   }
-  if (group) visit(group)
+  for (const group of native.getBoardObjects()) visit(group)
   const face = new T.MeshStandardMaterial({
     color: "#07543b",
     roughness: 0.81,
     side: T.DoubleSide,
   })
-  const bodyMaterial: Material | undefined =
-    body instanceof T.Mesh && !Array.isArray(body.material)
-      ? body.material
-      : undefined
   const edge =
     bodyMaterial?.clone() ??
     new T.MeshStandardMaterial({ color: "#17392b", side: T.DoubleSide })
@@ -124,7 +121,7 @@ export function createBoardSurface(
   mesh.name = "staged-board-outline"
   mesh.receiveShadow = true
   mesh.visible = false
-  native.scene.add(mesh)
+  const detach = native.addOverlay(mesh)
   let previous: readonly Point[] | null = null
   return {
     update(points: readonly Point[] | null) {
@@ -146,7 +143,7 @@ export function createBoardSurface(
     },
     dispose() {
       for (const restore of restores) restore()
-      mesh.removeFromParent()
+      detach()
       mesh.geometry.dispose()
       face.dispose()
       edge.dispose()

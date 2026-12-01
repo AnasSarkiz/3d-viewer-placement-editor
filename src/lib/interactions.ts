@@ -121,6 +121,7 @@ export class NativePlacementInteractions {
   private readonly overlay: PlacementOverlay
   private readonly resize: ResizeObserver
   private readonly removeNavigation: () => void
+  private readonly stopFrames: () => void
   private readonly renderFrame = () => this.flushFrame()
   private readonly touches = new Map<number, PointerLocation>()
   private readonly reduceMotion = matchMedia("(prefers-reduced-motion: reduce)")
@@ -190,8 +191,6 @@ export class NativePlacementInteractions {
     this.canvas.style.touchAction = "none"
     this.canvas.tabIndex = 0
     this.canvas.setAttribute("aria-label", "Interactive PCB placement viewport")
-    // Keep the native scene and camera updates, with one owner for input.
-    native.controls.enabled = false
     const input = {
       capture: true,
       passive: false,
@@ -325,7 +324,7 @@ export class NativePlacementInteractions {
     this.resize = new ResizeObserver(this.invalidateBound)
     this.resize.observe(this.canvas)
     this.removeNavigation = mountUnityNavigation(callbacks.stage, this)
-    native.addFrameListener(this.renderFrame)
+    this.stopFrames = native.subscribeFrame(this.renderFrame)
     this.sync()
   }
 
@@ -521,7 +520,7 @@ export class NativePlacementInteractions {
     this.inputEvents.abort()
     this.overlay.dispose()
     this.edgeWarnings.clear()
-    this.native.removeFrameListener(this.renderFrame)
+    this.stopFrames()
     this.resize.disconnect()
     this.removeNavigation()
     this.native.controls.removeEventListener("change", this.invalidateBound)
