@@ -1,5 +1,5 @@
 {
-  "name": "@tscircuit/circuit-json-3d-placement-viewer",
+  "name": "@tscircuit/3d-viewer-placement-editor",
   "version": "0.0.1",
   "description": "Stage PCB placement changes in a 3D Circuit JSON viewer",
   "repository": {
