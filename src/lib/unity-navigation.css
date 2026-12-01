@@ -1,0 +1,51 @@
+.circuit-json-3d-placement-viewer .unity-scene-gizmo {
+  position: absolute;
+  z-index: 5;
+  top: var(--unity-nav-top, 14px);
+  right: var(--unity-nav-right, 16px);
+  width: 94px;
+  pointer-events: none;
+  user-select: none;
+}
+.circuit-json-3d-placement-viewer .unity-axis-widget {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+.circuit-json-3d-placement-viewer .unity-axis-widget [role="button"] {
+  cursor: pointer;
+  outline: none;
+}
+.circuit-json-3d-placement-viewer
+  .unity-axis-widget
+  [role="button"]:is(:hover, :focus-visible)
+  polygon {
+  stroke: #536373;
+  stroke-width: 0.75px;
+  stroke-linejoin: round;
+}
+.circuit-json-3d-placement-viewer .unity-axis-widget .unity-gizmo-cube polygon {
+  stroke: #929da7;
+  stroke-width: 0.65px;
+  stroke-linejoin: round;
+}
+.circuit-json-3d-placement-viewer .unity-axis-widget.dragging,
+.circuit-json-3d-placement-viewer .unity-axis-widget.dragging * {
+  cursor: grabbing;
+}
+.circuit-json-3d-placement-viewer .unity-axis-widget text {
+  font:
+    700 10px system-ui,
+    sans-serif;
+  stroke: #e9ebed;
+  stroke-width: 2px;
+  paint-order: stroke fill;
+}
+@media (max-width: 540px), (max-height: 530px) {
+  .circuit-json-3d-placement-viewer .unity-scene-gizmo {
+    width: 75px;
+  }
+}

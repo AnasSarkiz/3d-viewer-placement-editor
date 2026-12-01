@@ -1,0 +1,4 @@
+node_modules
+dist
+cosmos-export
+.DS_Store

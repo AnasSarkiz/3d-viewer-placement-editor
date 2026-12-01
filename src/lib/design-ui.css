@@ -1,0 +1,735 @@
+.circuit-json-3d-placement-viewer [data-placement-control="rotation-entry"] {
+  position: fixed;
+  z-index: 6;
+  width: min(228px, calc(100vw - 16px));
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chrome);
+  color: var(--ink);
+  box-shadow:
+    0 3px 9px #182f4612,
+    0 12px 28px #182f461a;
+}
+.circuit-json-3d-placement-viewer .board-outline-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+  fill: none;
+}
+.circuit-json-3d-placement-viewer .board-scale-frame {
+  stroke: #577fae;
+  stroke-width: 1.6;
+  stroke-dasharray: 0.2 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.circuit-json-3d-placement-viewer .board-contour-halo {
+  stroke: white;
+  stroke-width: 3.4;
+  stroke-opacity: 0.83;
+  stroke-linejoin: round;
+}
+.circuit-json-3d-placement-viewer .board-contour {
+  stroke: #4278c3;
+  stroke-width: 1.65;
+  stroke-linejoin: round;
+}
+.circuit-json-3d-placement-viewer .board-outline-overlay :is(rect, circle) {
+  fill: #fff;
+  stroke: #386eb5;
+  stroke-width: 1.7;
+}
+.circuit-json-3d-placement-viewer
+  .board-outline-overlay
+  :is(rect, circle).active {
+  fill: #477cbd;
+  stroke: white;
+  stroke-width: 2;
+}
+.circuit-json-3d-placement-viewer
+  [data-placement-control="native-viewport"]
+  canvas[data-outline-cursor] {
+  cursor: var(--outline-cursor) !important;
+}
+.circuit-json-3d-placement-viewer .angle-heading,
+.circuit-json-3d-placement-viewer .angle-controls,
+.circuit-json-3d-placement-viewer .angle-kind,
+.circuit-json-3d-placement-viewer .angle-value {
+  display: flex;
+  align-items: center;
+}
+.circuit-json-3d-placement-viewer .angle-heading {
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.circuit-json-3d-placement-viewer .angle-kind {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 5px;
+  background: var(--canvas-surface);
+}
+.circuit-json-3d-placement-viewer .angle-kind button {
+  height: 28px;
+  padding: 0 9px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.circuit-json-3d-placement-viewer .angle-kind button[aria-pressed="true"] {
+  background: var(--chrome);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #172d421c;
+}
+.circuit-json-3d-placement-viewer [data-placement-control="rotation-close"] {
+  height: 28px;
+  width: 25px;
+  color: var(--sub);
+}
+.circuit-json-3d-placement-viewer
+  [data-placement-control="rotation-close"]
+  .icon {
+  width: 15px;
+  height: 15px;
+}
+.circuit-json-3d-placement-viewer .angle-controls {
+  gap: 7px;
+}
+.circuit-json-3d-placement-viewer .angle-value {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.circuit-json-3d-placement-viewer .angle-value:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.circuit-json-3d-placement-viewer .angle-value input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font: 14px var(--mono);
+}
+.circuit-json-3d-placement-viewer .angle-value input:focus-visible {
+  outline: 0;
+}
+.circuit-json-3d-placement-viewer .angle-value span {
+  font: 15px var(--mono);
+  padding: 0 8px 0 0;
+  color: var(--sub);
+}
+.circuit-json-3d-placement-viewer [data-placement-control="rotation-apply"] {
+  height: 34px;
+  padding: 0 12px;
+}
+.circuit-json-3d-placement-viewer
+  [data-placement-control="rotation-reference"] {
+  margin: 8px 0 1px;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.4;
+}
+@media (pointer: coarse) {
+  .circuit-json-3d-placement-viewer .angle-value input {
+    font-size: 16px;
+  }
+  .circuit-json-3d-placement-viewer .angle-kind button,
+  .circuit-json-3d-placement-viewer [data-placement-control="rotation-close"] {
+    min-height: 34px;
+  }
+}
+
+/* Scene view, docked tab strip and transform tools. */
+.circuit-json-3d-placement-viewer {
+  --chrome: #f7f8f9;
+  --canvas-surface: #e6e8ea;
+  --ink: #272b30;
+  --sub: #555e68;
+  --line: #c8cdd1;
+  --accent: #2b6195;
+  --green: var(--accent);
+  --tint: #e0eaf5;
+  background: var(--canvas-surface);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.circuit-json-3d-placement-viewer .header {
+  position: relative;
+  z-index: 4;
+  gap: 16px;
+  min-height: 54px;
+  padding: 8px 20px;
+  background: #fafbfc;
+  border-bottom: 1px solid #c2c6ca;
+}
+.circuit-json-3d-placement-viewer .wordmark {
+  gap: 8px;
+  color: #272b31;
+  font-size: 21px;
+  font-weight: 740;
+  letter-spacing: -0.06em;
+}
+.circuit-json-3d-placement-viewer .brand-icon {
+  width: 27px;
+  height: 27px;
+  color: white;
+  background: #333b43;
+  border-radius: 4px;
+}
+.circuit-json-3d-placement-viewer .brand-icon .icon {
+  width: 21px;
+  height: 21px;
+}
+.circuit-json-3d-placement-viewer .project-divider {
+  height: 18px;
+  width: 1px;
+  flex-shrink: 0;
+  background: #c8cdd1;
+}
+.circuit-json-3d-placement-viewer .board-title {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+  color: #343b42;
+}
+.circuit-json-3d-placement-viewer .board-title .icon {
+  width: 12px;
+  height: 12px;
+  color: #78828c;
+}
+.circuit-json-3d-placement-viewer .header-actions {
+  gap: 13px;
+  flex-shrink: 0;
+}
+.circuit-json-3d-placement-viewer .history {
+  padding-right: 0;
+  gap: 1px;
+  border: 0;
+}
+.circuit-json-3d-placement-viewer .history button {
+  color: #434c56;
+}
+.circuit-json-3d-placement-viewer button.primary {
+  border: 1px solid #202831;
+  border-radius: 4px;
+  height: 32px;
+  padding: 0 12px;
+  gap: 7px;
+  background: #303a45;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 #ffffff1c;
+}
+.circuit-json-3d-placement-viewer button.primary:hover:not(:disabled) {
+  background: #232d37;
+}
+.circuit-json-3d-placement-viewer .primary:disabled {
+  border-color: #abb2ba;
+  background: #e3e6e9;
+  color: #53606e;
+  opacity: 1;
+}
+.circuit-json-3d-placement-viewer
+  :is(button, select, input, textarea, a):focus-visible {
+  outline-color: #3a73ab;
+}
+.circuit-json-3d-placement-viewer button:hover:not(:disabled) {
+  background-color: #dfe4e9;
+}
+.circuit-json-3d-placement-viewer .editor-bar {
+  position: relative;
+  flex: none;
+  z-index: 3;
+  padding: 0 10px;
+  min-height: 35px;
+  background: #d9dde0;
+  border-bottom: 1px solid #babfc4;
+}
+.circuit-json-3d-placement-viewer .scene-tab {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  margin-top: 3px;
+  margin-bottom: -1px;
+  background: var(--canvas-surface);
+  border: solid #bfc4c9;
+  border-width: 1px 1px 0;
+  border-radius: 3px 3px 0 0;
+}
+.circuit-json-3d-placement-viewer .scene-tab::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #4f78a3;
+  border-radius: 2px 2px 0 0;
+}
+.circuit-json-3d-placement-viewer .scene-tab .menu-trigger {
+  margin-top: 1px;
+  padding: 0 10px;
+  gap: 6px;
+  color: #263039;
+  border-radius: 2px;
+  font-size: 13px;
+  font-weight: 625;
+}
+.circuit-json-3d-placement-viewer .scene-tab .menu-trigger > .icon:first-child {
+  width: 16px;
+  height: 16px;
+}
+.circuit-json-3d-placement-viewer .scene-tab .menu-trigger > .icon:last-child {
+  width: 11px;
+  height: 11px;
+  color: #52606c;
+  margin-left: 3px;
+}
+.circuit-json-3d-placement-viewer .bar-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.circuit-json-3d-placement-viewer .board-view {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.circuit-json-3d-placement-viewer .board-view select {
+  appearance: none;
+  height: 27px;
+  padding: 0 22px 0 8px;
+  border: 1px solid #bcc7ce;
+  border-radius: 4px;
+  background: #f8fafb;
+  color: #263844;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.circuit-json-3d-placement-viewer .board-view .icon {
+  position: absolute;
+  right: 6px;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+.circuit-json-3d-placement-viewer [data-placement-control="rotation-readout"] {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: #29343d;
+  color: white;
+  font:
+    600 12px / 1.35 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.circuit-json-3d-placement-viewer .bar-actions button {
+  gap: 5px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 3px;
+  color: #46515a;
+  font-size: 12px;
+  font-weight: 550;
+}
+.circuit-json-3d-placement-viewer .bar-actions .icon {
+  width: 16px;
+  height: 16px;
+}
+.circuit-json-3d-placement-viewer .bar-actions [data-placement-control="help"] {
+  padding: 0 5px;
+}
+.circuit-json-3d-placement-viewer .bar-actions button:hover:not(:disabled) {
+  color: #273540;
+  background: #f0f2f4;
+}
+.circuit-json-3d-placement-viewer .menu-popup {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 8;
+  padding: 4px;
+  min-width: 205px;
+  max-height: calc(100dvh - 105px);
+  overflow: auto;
+  border: 1px solid #bfc5ca;
+  border-radius: 4px;
+  background: #fafbfc;
+  box-shadow:
+    0 8px 24px #18273124,
+    0 1px 3px #1827311a;
+}
+.circuit-json-3d-placement-viewer .menu-popup button {
+  height: 30px;
+  width: 100%;
+  padding: 0 9px;
+  gap: 7px;
+  justify-content: flex-start;
+  border-radius: 2px;
+  font-size: 13px;
+  font-weight: 450;
+}
+.circuit-json-3d-placement-viewer .menu-popup button:hover:not(:disabled),
+.circuit-json-3d-placement-viewer .menu-popup button:focus-visible {
+  outline: 0;
+  background: #dbe8f5;
+  color: #163d65;
+}
+.circuit-json-3d-placement-viewer .menu-popup hr {
+  border: 0;
+  border-top: 1px solid #dce0e3;
+  margin: 4px 2px;
+}
+.circuit-json-3d-placement-viewer .menu-popup .icon {
+  width: 15px;
+  height: 15px;
+}
+.circuit-json-3d-placement-viewer .menu-popup kbd {
+  margin-left: auto;
+  background: transparent;
+  border: 0;
+  color: #6a7683;
+  font-size: 11px;
+}
+.circuit-json-3d-placement-viewer [data-placement-control="stage"] {
+  --unity-nav-top: 14px;
+  --unity-nav-right: 16px;
+  background: var(--canvas-surface);
+}
+.circuit-json-3d-placement-viewer .scene-overlays {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 2;
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.circuit-json-3d-placement-viewer .design-toolset,
+.circuit-json-3d-placement-viewer button.grid-toggle {
+  pointer-events: auto;
+  background: #f4f5f6;
+  border: 1px solid #aeb5bb;
+  border-radius: 4px;
+  box-shadow:
+    0 1px 2px #19273012,
+    inset 0 1px 0 #fff;
+}
+.circuit-json-3d-placement-viewer .design-toolset {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  gap: 1px;
+}
+.circuit-json-3d-placement-viewer .design-toolset button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 43px;
+  height: 29px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: #3c4751;
+}
+.circuit-json-3d-placement-viewer .design-toolset button[aria-pressed="true"] {
+  background: #d0e2f4;
+  color: #203e60;
+  border-color: #94b1cc;
+  box-shadow: inset 0 1px 1px #50729518;
+}
+.circuit-json-3d-placement-viewer .design-toolset button:hover:not(:disabled) {
+  background: #dfe5ea;
+}
+.circuit-json-3d-placement-viewer
+  .design-toolset
+  button[aria-pressed="true"]:hover {
+  background: #c4dbf0;
+}
+.circuit-json-3d-placement-viewer .design-toolset kbd {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #5f6a74;
+  font: 10px / 1 var(--mono);
+}
+.circuit-json-3d-placement-viewer
+  .design-toolset
+  button[aria-pressed="true"]
+  kbd {
+  color: #304c66;
+}
+.circuit-json-3d-placement-viewer .design-toolset .icon {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.65;
+}
+.circuit-json-3d-placement-viewer button.grid-toggle {
+  height: 35px;
+  width: 35px;
+  color: #56616a;
+}
+.circuit-json-3d-placement-viewer button.grid-toggle:hover:not(:disabled) {
+  background: #e0e7eb;
+}
+.circuit-json-3d-placement-viewer button.grid-toggle[aria-pressed="true"] {
+  background: #d1e1f1;
+  color: #264b70;
+  border-color: #94afc8;
+}
+.circuit-json-3d-placement-viewer .grid-toggle .icon {
+  width: 19px;
+  height: 19px;
+}
+.circuit-json-3d-placement-viewer .status {
+  min-height: 31px;
+  gap: 18px;
+  padding: 4px 14px;
+  background: #eef0f1;
+  border-top: 1px solid #bfc5ca;
+}
+.circuit-json-3d-placement-viewer .selection-info {
+  gap: 7px;
+  color: #44505a;
+  flex-shrink: 0;
+  max-width: 62%;
+  font-size: 12px;
+}
+.circuit-json-3d-placement-viewer .selection-info .icon {
+  width: 14px;
+  height: 14px;
+  color: #64707a;
+}
+.circuit-json-3d-placement-viewer .hint {
+  margin-left: auto;
+  color: #59656e;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.circuit-json-3d-placement-viewer .status.carrying .hint,
+.circuit-json-3d-placement-viewer [data-placement-control="marquee-status"] {
+  color: #294f72;
+}
+.circuit-json-3d-placement-viewer .loading {
+  border-color: #bdc6ce;
+  background: #fafbfbed;
+  color: #414f5a;
+  border-radius: 5px;
+}
+.circuit-json-3d-placement-viewer .spinner {
+  border-color: #d5dce3;
+  border-top-color: #52769a;
+}
+.circuit-json-3d-placement-viewer dialog {
+  border-color: #bbc3ca;
+  border-radius: 5px;
+  box-shadow: 0 10px 40px #1d2c382e;
+  color: #29343e;
+}
+.circuit-json-3d-placement-viewer dialog::backdrop {
+  background: #273a4c30;
+}
+.circuit-json-3d-placement-viewer .dialog-heading {
+  background: #edf0f2;
+  border-bottom-color: #cbd1d6;
+  padding: 9px 14px;
+}
+.circuit-json-3d-placement-viewer .dialog-heading h2 {
+  font-size: 15px;
+}
+.circuit-json-3d-placement-viewer [data-placement-control="prompt-panel"] {
+  bottom: 42px;
+}
+.circuit-json-3d-placement-viewer [data-placement-control="prompt-text"] {
+  font-size: 13px;
+  color: #313e4a;
+}
+.circuit-json-3d-placement-viewer .key-row {
+  border-bottom: 1px solid #ecf0f2;
+  min-height: 29px;
+}
+.circuit-json-3d-placement-viewer .key-row:last-child {
+  border-bottom: 0;
+}
+.circuit-json-3d-placement-viewer [data-placement-control="rotation-snap"] {
+  width: 5.5rem;
+  margin: 3px 0;
+}
+.circuit-json-3d-placement-viewer kbd {
+  color: #445361;
+  background: #f2f4f6;
+  border-color: #d4dce2;
+}
+.circuit-json-3d-placement-viewer .ref {
+  color: #355c82;
+}
+.circuit-json-3d-placement-viewer .part-name {
+  color: #48545e;
+}
+.circuit-json-3d-placement-viewer .part-side {
+  color: #697781;
+}
+.circuit-json-3d-placement-viewer .part-option {
+  border-color: #e6eaed;
+}
+.circuit-json-3d-placement-viewer .part-option:hover {
+  background: #eff3f6;
+}
+.circuit-json-3d-placement-viewer [data-placement-control="notice"] {
+  background: #2c3b49;
+  color: white;
+}
+.circuit-json-3d-placement-viewer [data-placement-control="rotation-entry"] {
+  background: #fff;
+  border-color: #bac2c9;
+  border-radius: 5px;
+}
+.circuit-json-3d-placement-viewer
+  [data-placement-control="modal"]:has(
+    [data-placement-control="transform-form"]
+  )::backdrop {
+  background: #33485b0d;
+}
+.circuit-json-3d-placement-viewer
+  [data-placement-control="transform-form"]
+  .dialog-footer {
+  flex-wrap: wrap;
+  column-gap: 4px;
+  row-gap: 7px;
+}
+.circuit-json-3d-placement-viewer
+  [data-placement-control="transform-form"]
+  .dialog-footer
+  .primary {
+  margin-left: auto;
+}
+@container placement-viewer (min-width: 750px) {
+  .circuit-json-3d-placement-viewer
+    [data-placement-control="modal"]:has(
+      [data-placement-control="transform-form"]
+    ) {
+    inset: 96px 12px auto auto;
+    margin: 0;
+    width: 380px;
+    max-height: calc(100dvh - 138px);
+  }
+}
+@container placement-viewer (max-width: 749px) {
+  .circuit-json-3d-placement-viewer
+    [data-placement-control="modal"]:has(
+      [data-placement-control="transform-form"]
+    ) {
+    inset: auto 8px max(8px, env(safe-area-inset-bottom)) auto;
+    margin: 0;
+    width: min(380px, calc(100% - 16px));
+    max-width: calc(100% - 16px);
+    max-height: 72dvh;
+  }
+}
+@container placement-viewer (max-width: 700px) {
+  .circuit-json-3d-placement-viewer .header {
+    min-height: 48px;
+    padding: 7px 12px;
+    gap: 10px;
+  }
+  .circuit-json-3d-placement-viewer .wordmark > span:last-child,
+  .circuit-json-3d-placement-viewer .project-divider {
+    display: none;
+  }
+  .circuit-json-3d-placement-viewer .history {
+    gap: 0;
+  }
+  .circuit-json-3d-placement-viewer .history button {
+    width: 26px;
+  }
+  .circuit-json-3d-placement-viewer .header-actions {
+    gap: 6px;
+  }
+  .circuit-json-3d-placement-viewer .status {
+    padding: 4px 9px;
+    gap: 7px;
+  }
+  .circuit-json-3d-placement-viewer .selection-info {
+    max-width: 100%;
+  }
+  .circuit-json-3d-placement-viewer .status.has-selection .hint {
+    display: none;
+  }
+  .circuit-json-3d-placement-viewer
+    .status:not(.has-selection):not(.boxing)
+    .selection-info {
+    display: none;
+  }
+  .circuit-json-3d-placement-viewer .hint {
+    margin-left: 0;
+  }
+}
+@container placement-viewer (max-width: 480px) {
+  .circuit-json-3d-placement-viewer .header {
+    gap: 7px;
+  }
+  .circuit-json-3d-placement-viewer .board-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.16;
+  }
+  .circuit-json-3d-placement-viewer .board-title .icon,
+  .circuit-json-3d-placement-viewer [data-placement-control="generate"] .icon {
+    display: none;
+  }
+  .circuit-json-3d-placement-viewer button.primary {
+    height: 31px;
+    padding: 0 8px;
+  }
+  .circuit-json-3d-placement-viewer .history button {
+    width: 23px;
+  }
+  .circuit-json-3d-placement-viewer .editor-bar {
+    padding: 0 7px;
+  }
+  .circuit-json-3d-placement-viewer .scene-overlays {
+    top: 9px;
+    left: 8px;
+    gap: 5px;
+  }
+  .circuit-json-3d-placement-viewer .design-toolset button {
+    width: 37px;
+    gap: 3px;
+  }
+  .circuit-json-3d-placement-viewer [data-placement-control="stage"] {
+    --unity-nav-top: 9px;
+    --unity-nav-right: 7px;
+  }
+  .circuit-json-3d-placement-viewer .hint {
+    font-size: 11px;
+  }
+}
+.circuit-json-3d-placement-viewer .menu-tool-settings .setting-value {
+  margin-left: auto;
+  color: #576777;
+}
