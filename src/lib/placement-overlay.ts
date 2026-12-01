@@ -416,7 +416,7 @@ export class PlacementOverlay {
   }: OverlayFrame) {
     this.projection.updateSize()
     if (!this.width || !this.height) return
-    const dpr = this.native.renderer.getPixelRatio()
+    const dpr = this.native.getPixelRatio()
     const w = Math.round(this.width * dpr),
       h = Math.round(this.height * dpr)
     if (this.overlay.width !== w || this.overlay.height !== h) {

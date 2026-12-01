@@ -53,7 +53,7 @@ Pass the published Circuit JSON for a single PCB with a stable array reference. 
 
 Use `historyLayout="shapr3d"` for the editable step tree. To start with an example sequence, pass a stable `initialHistory` array of PCB component IDs with relative X/Y offsets in millimetres, rotation in degrees, or a side flip.
 
-The viewer uses Manifold when available and falls back to JSCAD in hosts that restrict its initialization. The package builds a pinned `@tscircuit/3d-viewer` scene bridge into its browser bundle. The original Circuit JSON is mounted once per session, and each draft moves the existing scene objects. The bridge verifies its source anchors at build time so upgrades surface any scene API changes.
+The viewer uses Manifold when available and falls back to JSCAD in hosts that restrict its initialization. It mounts the original Circuit JSON once per session and previews each draft on the existing scene objects through the public `CadViewport` API.
 
 ## Controls
 
