@@ -43,7 +43,21 @@ export interface PlacementDraft {
   prompt: string
 }
 
-export type PlacementHistoryLayout = "sidebar" | "timeline" | "log" | "compare"
+export type PlacementHistoryLayout =
+  | "sidebar"
+  | "timeline"
+  | "log"
+  | "compare"
+  | "shapr3d"
+
+/** A board-plane operation applied when a new placement session opens. */
+export interface InitialPlacementStep {
+  pcbComponentIds: readonly string[]
+  dx?: number
+  dy?: number
+  degrees?: number
+  flipSide?: boolean
+}
 
 export interface CircuitJson3dPlacementViewerProps {
   /** Published Circuit JSON for one PCB. Keep this reference stable for a placement session. */
@@ -53,6 +67,8 @@ export interface CircuitJson3dPlacementViewerProps {
   sourcePath?: string
   resolveStaticAsset?: (modelUrl: string) => string
   historyLayout?: PlacementHistoryLayout
+  /** Optional starting edits, in order. Use a stable array for the lifetime of a session. */
+  initialHistory?: readonly InitialPlacementStep[]
   className?: string
   /** Receives a snapshot after committed changes, including undo, redo and reset. */
   onDraftChange?: (draft: PlacementDraft) => void

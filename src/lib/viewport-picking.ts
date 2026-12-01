@@ -91,6 +91,7 @@ export class ViewportPicking {
     const roots: Object3D[] = []
     for (const [id, box] of this.boxes) {
       if (
+        !this.model.isVisible(id) ||
         this.model.poses[id].side !== side ||
         box.isEmpty() ||
         !ray.intersectsBox(box)
@@ -145,7 +146,11 @@ export class ViewportPicking {
           board = true
       }
       if (!visible) continue
-      if (ref && this.model.poses[ref].side === side)
+      if (
+        ref &&
+        this.model.isVisible(ref) &&
+        this.model.poses[ref].side === side
+      )
         return { id: ref, z: hit.point.z, mesh: true }
       if (board) break
     }
@@ -173,7 +178,7 @@ export class ViewportPicking {
       nearestCenter = Infinity
     for (const part of this.model.parts) {
       const pose = this.model.poses[part.id]
-      if (pose.side !== side) continue
+      if (!this.model.isVisible(part.id) || pose.side !== side) continue
       const sourceCenter = part.nativePcb?.center ?? part
       const radius =
         Math.hypot(part.w, part.h) / 2 +
@@ -241,6 +246,7 @@ export class ViewportPicking {
   }
   private originalAt(p: Point): PickedPart | null {
     for (const [id, face] of this.faces.originalFaces) {
+      if (!this.model.isVisible(id)) continue
       if (
         p.x >= face.left &&
         p.x <= face.right &&

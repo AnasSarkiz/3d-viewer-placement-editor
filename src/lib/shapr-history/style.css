@@ -1,0 +1,410 @@
+.circuit-json-3d-placement-viewer .shapr-history .history-link-button {
+  color: var(--history-accent);
+  padding: 4px;
+  min-height: 28px;
+  font-size: 13px;
+}
+.circuit-json-3d-placement-viewer
+  .shapr-history
+  :is(.history-source, .history-feedback) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+.circuit-json-3d-placement-viewer .shapr-history .history-source {
+  border-top: 1px solid var(--history-line);
+  background: #f5f7fa;
+}
+.circuit-json-3d-placement-viewer .shapr-history .history-source a {
+  color: var(--history-accent);
+  text-underline-offset: 3px;
+}
+.circuit-json-3d-placement-viewer
+  .shapr-history
+  .history-feedback:has(button[hidden]):has(output:empty) {
+  display: none;
+}
+.circuit-json-3d-placement-viewer .shapr-history .history-form-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.circuit-json-3d-placement-viewer .shapr-history .history-form-actions button {
+  border: 1px solid #c5d2dd;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.circuit-json-3d-placement-viewer
+  .shapr-history
+  .history-form-actions
+  :is(.primary, .history-apply) {
+  background: #285983;
+  color: white;
+  border-color: #285983;
+}
+.circuit-json-3d-placement-viewer .shapr-parameter-fields {
+  display: grid;
+  gap: 5px;
+  user-select: text;
+}
+.circuit-json-3d-placement-viewer .shapr-parameter-fields label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 8px;
+  align-items: center;
+}
+.circuit-json-3d-placement-viewer .shapr-parameter-fields :is(input, select) {
+  width: 100%;
+}
+/* Shapr3D-style History tree */
+.circuit-json-3d-placement-viewer .shapr-history {
+  flex-basis: min(320px, 38vw);
+  background: #fff;
+  position: relative;
+}
+.circuit-json-3d-placement-viewer .shapr-heading {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  color: #243545;
+  font-size: 16px;
+  font-weight: 670;
+  padding: 3px 2px;
+}
+.circuit-json-3d-placement-viewer .shapr-heading .icon {
+  width: 14px;
+  height: 14px;
+}
+.circuit-json-3d-placement-viewer .shapr-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 10px 7px;
+}
+.circuit-json-3d-placement-viewer .shapr-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: #f2f4f6;
+  border: 1px solid #d7dfe6;
+  border-radius: 5px;
+  min-width: 0;
+  flex: 1;
+  padding: 0 8px;
+  height: 32px;
+}
+.circuit-json-3d-placement-viewer .shapr-search .icon {
+  height: 15px;
+  width: 15px;
+  color: #617281;
+}
+.circuit-json-3d-placement-viewer .shapr-search input {
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #25374b;
+  font: inherit;
+  outline: 0;
+}
+.circuit-json-3d-placement-viewer .shapr-search:focus-within {
+  outline: 2px solid #417ba9;
+}
+.circuit-json-3d-placement-viewer .shapr-tools > button {
+  width: 32px;
+  height: 32px;
+}
+.circuit-json-3d-placement-viewer .shapr-filter,
+.circuit-json-3d-placement-viewer .shapr-selection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 13px;
+  color: #355b7c;
+  background: #eff5fa;
+  font-size: 13px;
+}
+.circuit-json-3d-placement-viewer :is(.shapr-filter, .shapr-selection) > span {
+  flex: 1;
+  min-width: 0;
+}
+.circuit-json-3d-placement-viewer :is(.shapr-filter, .shapr-selection) button {
+  padding: 3px;
+  min-height: 24px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.circuit-json-3d-placement-viewer .shapr-selection .icon {
+  width: 13px;
+  height: 13px;
+}
+.circuit-json-3d-placement-viewer .shapr-tree {
+  padding: 4px 6px 12px;
+  min-height: 45px;
+  outline: none;
+}
+.circuit-json-3d-placement-viewer :is(.shapr-feature, .shapr-group) {
+  padding-left: calc(min(var(--depth), 6) * 13px);
+  border-radius: 4px;
+}
+.circuit-json-3d-placement-viewer :is(.shapr-feature-line, .shapr-group) {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+}
+.circuit-json-3d-placement-viewer .shapr-row,
+.circuit-json-3d-placement-viewer .shapr-group > button:first-child {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  text-align: left;
+  padding: 3px 4px;
+  color: #253443;
+  border-radius: 4px;
+  font-size: 14px;
+}
+.circuit-json-3d-placement-viewer .shapr-feature-line:hover,
+.circuit-json-3d-placement-viewer .shapr-group:hover {
+  background: #f4f7f9;
+}
+.circuit-json-3d-placement-viewer
+  .shapr-feature-line:has(.shapr-row[aria-pressed="true"]) {
+  background: #e3f0fb;
+  border-radius: 4px;
+}
+.circuit-json-3d-placement-viewer .shapr-row span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.circuit-json-3d-placement-viewer .shapr-row small {
+  margin-left: auto;
+  color: #596d80;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.circuit-json-3d-placement-viewer .shapr-row .icon,
+.circuit-json-3d-placement-viewer .shapr-group .icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.circuit-json-3d-placement-viewer .shapr-expand,
+.circuit-json-3d-placement-viewer .shapr-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  height: 30px;
+  width: 27px;
+  color: #536374;
+}
+.circuit-json-3d-placement-viewer .shapr-more {
+  font-size: 22px;
+  line-height: 1;
+}
+.circuit-json-3d-placement-viewer .shapr-expand {
+  width: 22px;
+}
+.circuit-json-3d-placement-viewer .shapr-expand .icon {
+  width: 13px;
+  height: 13px;
+}
+.circuit-json-3d-placement-viewer
+  .shapr-feature:is([data-state="suppressed"], [data-state="pending"])
+  .shapr-row {
+  color: #667584;
+}
+.circuit-json-3d-placement-viewer
+  .shapr-feature[data-state="suppressed"]
+  .shapr-row
+  span {
+  text-decoration: line-through;
+}
+.circuit-json-3d-placement-viewer
+  .shapr-feature[data-state="error"]
+  .shapr-row
+  small {
+  color: #a83339;
+}
+.circuit-json-3d-placement-viewer .shapr-details {
+  padding: 3px 8px 8px 28px;
+  color: #4a5e70;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.circuit-json-3d-placement-viewer .shapr-gap {
+  color: #718192;
+  font-size: 12px;
+  padding: 2px 14px;
+}
+.circuit-json-3d-placement-viewer .shapr-break {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 4px;
+  color: #276fa7;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: grab;
+}
+.circuit-json-3d-placement-viewer .shapr-break::before,
+.circuit-json-3d-placement-viewer .shapr-break::after {
+  content: "";
+  height: 2px;
+  background: #468bc1;
+  flex: 1;
+}
+.circuit-json-3d-placement-viewer .shapr-break::before {
+  max-width: 20px;
+}
+.circuit-json-3d-placement-viewer .shapr-break button {
+  height: 23px;
+  width: 23px;
+  padding: 0;
+  font-size: 18px;
+}
+.circuit-json-3d-placement-viewer .shapr-baseline {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 6px 8px;
+  color: #45586b;
+}
+.circuit-json-3d-placement-viewer .shapr-baseline .icon {
+  width: 16px;
+  height: 16px;
+}
+.circuit-json-3d-placement-viewer .shapr-tree .drop-before {
+  box-shadow: inset 0 2px #317fb8;
+}
+.circuit-json-3d-placement-viewer .shapr-tree .drop-after {
+  box-shadow: inset 0 -2px #317fb8;
+}
+.circuit-json-3d-placement-viewer .shapr-tree .dragging {
+  opacity: 0.55;
+}
+.circuit-json-3d-placement-viewer .shapr-tree {
+  user-select: none;
+}
+.circuit-json-3d-placement-viewer
+  .shapr-tree
+  :is(.shapr-row .icon, .shapr-group .icon, .shapr-break) {
+  touch-action: none;
+  cursor: grab;
+}
+.circuit-json-3d-placement-viewer .shapr-step-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  background: #fff;
+  color: #233445;
+  border: 1px solid #c1ccd5;
+  border-radius: 7px;
+  box-shadow: 0 7px 24px #23344a33;
+  padding: 4px;
+  min-width: 173px;
+  max-width: calc(100vw - 8px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+}
+.circuit-json-3d-placement-viewer .shapr-step-menu:popover-open {
+  display: grid;
+}
+.circuit-json-3d-placement-viewer .shapr-step-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 5px 10px;
+  min-height: 27px;
+  font-size: 14px;
+  color: inherit;
+  text-align: left;
+  border-radius: 3px;
+}
+.circuit-json-3d-placement-viewer .shapr-step-menu button:focus-visible,
+.circuit-json-3d-placement-viewer .shapr-step-menu button:hover {
+  background: #e6f1fa;
+  outline: 0;
+}
+.circuit-json-3d-placement-viewer
+  .shapr-step-menu
+  button[data-command="delete"] {
+  color: #9c303a;
+}
+.circuit-json-3d-placement-viewer .shapr-step-menu hr {
+  width: 100%;
+  margin: 3px 0;
+  border: 0;
+  border-top: 1px solid #d9e1e6;
+}
+.circuit-json-3d-placement-viewer .shapr-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  border: 1px solid #bcc9d4;
+  border-radius: 8px;
+  padding: 16px;
+  background: white;
+  color: #25384a;
+  width: min(340px, calc(100vw - 32px));
+  max-height: 80dvh;
+  overflow: auto;
+  box-shadow: 0 8px 30px #2033462a;
+}
+.circuit-json-3d-placement-viewer .shapr-dialog::backdrop {
+  background: #25334530;
+}
+.circuit-json-3d-placement-viewer .shapr-dialog h3 {
+  font-size: 16px;
+  font-weight: 650;
+  margin: 0 0 12px;
+}
+.circuit-json-3d-placement-viewer .shapr-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  margin: 7px 0;
+}
+.circuit-json-3d-placement-viewer .shapr-fields input {
+  border-radius: 4px;
+  border: 1px solid #bbc7d1;
+  height: 32px;
+  width: 100%;
+  padding: 3px 6px;
+  font: inherit;
+}
+.circuit-json-3d-placement-viewer .shapr-fields p {
+  line-height: 1.5;
+  margin: 0 0 12px;
+}
+.circuit-json-3d-placement-viewer .shapr-form-error {
+  color: #9b333c;
+  font-size: 13px;
+}
+.circuit-json-3d-placement-viewer .shapr-dialog .history-form-actions {
+  margin-top: 12px;
+}
+.circuit-json-3d-placement-viewer .shapr-history .history-feedback {
+  justify-content: space-between;
+}
+@container placement-viewer (max-width: 760px) {
+  .circuit-json-3d-placement-viewer aside.shapr-history {
+    flex: 0 1 42dvh;
+  }
+  .circuit-json-3d-placement-viewer .shapr-tools {
+    padding: 6px 10px;
+  }
+}

@@ -425,8 +425,7 @@
   align-items: flex-start;
   pointer-events: none;
 }
-.circuit-json-3d-placement-viewer .design-toolset,
-.circuit-json-3d-placement-viewer button.grid-toggle {
+.circuit-json-3d-placement-viewer .design-toolset {
   pointer-events: auto;
   background: #f4f5f6;
   border: 1px solid #aeb5bb;
@@ -483,23 +482,6 @@
   width: 19px;
   height: 19px;
   stroke-width: 1.65;
-}
-.circuit-json-3d-placement-viewer button.grid-toggle {
-  height: 35px;
-  width: 35px;
-  color: #56616a;
-}
-.circuit-json-3d-placement-viewer button.grid-toggle:hover:not(:disabled) {
-  background: #e0e7eb;
-}
-.circuit-json-3d-placement-viewer button.grid-toggle[aria-pressed="true"] {
-  background: #d1e1f1;
-  color: #264b70;
-  border-color: #94afc8;
-}
-.circuit-json-3d-placement-viewer .grid-toggle .icon {
-  width: 19px;
-  height: 19px;
 }
 .circuit-json-3d-placement-viewer .status {
   min-height: 31px;

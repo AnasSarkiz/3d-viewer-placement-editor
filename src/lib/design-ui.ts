@@ -22,7 +22,6 @@ interface DesignCommands extends RotationCommands {
   selectAll(): void
   frameSelection(): void
   selectNone(): void
-  toggleGrid(): void
   setMode(mode: PlacementMode): void
   openDialog(name: PlacementDialog): void
   reset(): void
@@ -32,7 +31,6 @@ interface DesignState {
   mode: PlacementMode | "outline"
   pivot: PivotMode
   selected: readonly string[]
-  grid: boolean
 }
 
 import { renderIcons } from "./icons"
@@ -245,7 +243,6 @@ export function installDesignUI(
   const tools = [
     ...root.querySelectorAll<HTMLButtonElement>(".design-toolset [data-mode]"),
   ]
-  const grid = $("#viewport-grid")
   const clear = $<HTMLButtonElement>("#select-none")
   const frame = $<HTMLButtonElement>("#frame-selection")
   const selectionRule = $(".selection-rule")
@@ -264,7 +261,6 @@ export function installDesignUI(
   frame.onclick = () => api.frameSelection()
   $("#design-board-size").onclick = () => api.openDialog("board")
   $("#design-reset").onclick = () => api.reset()
-  grid.onclick = () => api.toggleGrid()
   const pivotSetting = $('[data-tool-setting="pivot"]')
   pivotSetting.onclick = () => api.togglePivot()
   installMenus(root, signal)
@@ -281,8 +277,6 @@ export function installDesignUI(
     frame.disabled = !hasSelection
     selectionRule.hidden = !hasSelection
     handleSettingsMenu.hidden = state.mode === "outline"
-    grid.setAttribute("aria-pressed", String(Boolean(state.grid)))
-    grid.title = state.grid ? "Hide grid" : "Show grid"
     const usePivot = state.pivot === "pivot"
     const label = usePivot ? "Pivot" : "Center"
     const value = requireElement(pivotSetting, ".setting-value")

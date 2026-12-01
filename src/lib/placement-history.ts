@@ -16,7 +16,8 @@ import type {
 } from "./placement-model"
 import { escapeHtml, requireElement, viewerMarkup } from "./viewer-markup"
 
-const historyLayouts: Record<PlacementHistoryLayout, string> = {
+type SnapshotLayout = Exclude<PlacementHistoryLayout, "shapr3d">
+const historyLayouts: Record<SnapshotLayout, string> = {
   sidebar: "History sidebar",
   timeline: "History timeline",
   log: "History log",
@@ -38,7 +39,7 @@ interface HistoryOptions {
 export function mountPlacementHistory(
   root: HTMLElement,
   model: PlacementModel,
-  layout: PlacementHistoryLayout,
+  layout: SnapshotLayout,
   { identifier, prepareChange, afterChange }: HistoryOptions,
 ) {
   const dock = requireElement(root, ".history-workspace")

@@ -142,6 +142,7 @@ export interface MoveDrag extends PlacementDrag {
   axisOrigin?: Point
   exactDistance?: number | null
   degrees?: number
+  absoluteRotation?: boolean
   flipped?: boolean
   anchorMatch?: PlacementAnchor | null
 }

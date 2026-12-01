@@ -438,13 +438,19 @@ export class PlacementOverlay {
         ? [move.id]
         : this.model.selected
     const side = this.projection.visibleSide(),
-      changed = this.model.changedIds
+      changed = this.model.isolatedIds
+        ? this.model.changedIds.filter((id) => this.model.isVisible(id))
+        : this.model.changedIds
     const styles = new Map<string, HighlightKind>()
     const rotating = new Set(
       motion?.ids ?? (rotation ? this.model.selected : []),
     )
     const contacts = [...this.contacts.contacts.values()].filter(
-      ({ refs }) => !motion || !refs.some((id) => rotating.has(id)),
+      ({ refs, blocker }) =>
+        (!this.model.isolatedIds ||
+          (this.model.isVisible(blocker) &&
+            refs.some((id) => this.model.isVisible(id)))) &&
+        (!motion || !refs.some((id) => rotating.has(id))),
     )
     const blockers = new Set(contacts.map(({ blocker }) => blocker))
     for (const id of blockers) {

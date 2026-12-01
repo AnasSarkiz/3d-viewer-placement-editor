@@ -141,6 +141,7 @@ export function previewMove(
     dx: placementX,
     dy: placementY,
     degrees: drag.degrees,
+    absoluteFields: drag.absoluteRotation ? ["rot"] : [],
     flipSide: drag.flipped,
     pivot: drag.pivot,
   })
