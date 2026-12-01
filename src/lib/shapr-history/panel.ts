@@ -1,17 +1,10 @@
-import {
-  ShaprHistory,
-  placementOf,
-  type FeatureRow,
-  type HistoryDocument,
-} from "./model"
-import { mountParameterCard } from "./parameter-card"
+import { ShaprHistory, type FeatureRow, type HistoryDocument } from "./model"
+import { createStepParameters } from "./step-parameters"
 import { mountHistoryMenu, type MenuChoice } from "./menu"
 import { mountHistorySorting } from "./sorting"
 import { renderIcons } from "../icons"
-import { faceLabel as face } from "../history-description"
 import { escapeHtml as esc, requireElement } from "../viewer-markup"
 import type { PlacementModel } from "../placement-model"
-import { boardParameters } from "./board-parameters"
 import {
   panelMarkup,
   stepMarkup,
@@ -30,7 +23,8 @@ interface PanelOptions {
   signal: AbortSignal
   sample: boolean
 }
-const number = (n: number) => String(Number(n.toFixed(4)))
+const hasParameters = (row: FeatureRow) =>
+  row.poseOperation || row.kind === "Board"
 const choice = (command: string, label: string): MenuChoice => [command, label]
 export function mountShaprSidebar(
   root: HTMLElement,
@@ -80,24 +74,12 @@ export function mountShaprSidebar(
     sample = api.sample
   let submitDialog: ((form: FormData) => boolean | void) | null = null,
     lastError: number | null = null
+  let editors = new Map<number, { row: FeatureRow; form: HTMLFormElement }>()
   const step = (id: number | null | undefined) =>
     rows.find((row) => row.id === id)
   const groupIds = (id: number) =>
     rows.filter((row) => row.path.includes(id)).map((row) => row.id)
   const menu = mountHistoryMenu(host, run, menuId, api.signal)
-  const card = mountParameterCard(host, {
-    save: (id, ref, pose) =>
-      change(
-        () => history.editPose(id, ref, pose),
-        ref
-          ? "Updated " + model.label(ref) + "."
-          : "Updated selected components.",
-      ),
-    returnFocus: (id) => buttonFor(id)?.focus(),
-    stage: requireElement(root, "#stage"),
-    label: (id) => model.label(id),
-    signal: api.signal,
-  })
   const dialog = document.createElement("dialog")
   dialog.className = "shapr-dialog"
   dialog.setAttribute(
@@ -170,7 +152,6 @@ export function mountShaprSidebar(
     selected.clear()
     anchor = null
     bulk = false
-    card.close()
   }
   function paintSelection() {
     for (const row of tree.querySelectorAll<HTMLElement>("[data-row]"))
@@ -195,51 +176,26 @@ export function mountShaprSidebar(
         for (const value of shown.slice(Math.min(a, b), Math.max(a, b) + 1))
           selected.add(value)
       } else selected.add(id)
-      card.close()
     } else if (bulk || event.ctrlKey || event.metaKey) {
       if (selected.has(id)) selected.delete(id)
       else selected.add(id)
       anchor = id
-      card.close()
     } else {
       selected = new Set([id])
       anchor = id
-      if (card.autoShow) openParameters(id)
-      else card.close()
+      openParameters(id)
     }
     paintSelection()
   }
   function openParameters(id: number) {
-    const row = step(id)
-    if (!row) return
-    if (row.poseOperation) {
-      const state = placementOf(row)
-      const groupPose = row.refs.length > 1 ? history.groupPose(row) : null
-      card.open(
-        row,
-        state.poses,
-        groupPose,
-        model.selected.find((ref) => row.refs.includes(ref)),
+    if (!expanded.has(id)) changeExpanded([id], true)
+    const input = editors
+      .get(id)
+      ?.form.querySelector<HTMLElement>(
+        "label:not([hidden]) > :is(input,select):not(:disabled)",
       )
-    } else if (row.kind === "Board") openBoard(row)
-    else {
-      card.close()
-      expanded.add(id)
-      render()
-    }
-  }
-  function openBoard(row: FeatureRow) {
-    const parameters = boardParameters(row, model.boardEdits)
-    showDialog(row.title, parameters.fields, "Apply", (data) => {
-      const board = parameters.read(data)
-      return (
-        !board ||
-        change(
-          () => history.editBoard(row.id, board),
-          "Updated board geometry.",
-        )
-      )
-    })
+    const target = input ?? buttonFor(id)
+    target?.focus()
   }
 
   function render() {
@@ -262,6 +218,7 @@ export function mountShaprSidebar(
     banner.hidden = !filters.length
     requireElement(banner, "span").textContent = filters.join(" · ")
     const contents: string[] = []
+    const editing: FeatureRow[] = []
     let previousPath: number[] = [],
       gap = 0
     shown = []
@@ -330,12 +287,14 @@ export function mountShaprSidebar(
       previousPath = row.path
       if (hidden) continue
       shown.push(row.id)
+      if (expanded.has(row.id) && hasParameters(row)) editing.push(row)
       contents.push(
         stepMarkup(
           row,
           selected.has(row.id),
           expanded.has(row.id) ? detail(row) : null,
           menuAttrs,
+          api.identifier,
         ),
       )
       if (doc.breakpoint === row.id) contents.push(breakpointLine(row.id))
@@ -363,6 +322,34 @@ export function mountShaprSidebar(
       )
     tree.innerHTML = contents.join("")
     renderIcons(tree)
+    // Keep drafts when only the tree layout changes. Replay gives edited steps
+    // new row objects, so their fields pick up the current placement values.
+    const previous = editors
+    editors = new Map()
+    for (const row of editing) {
+      const cached = previous.get(row.id)
+      const focusRow = () => buttonFor(row.id)?.focus({ preventScroll: true })
+      const form =
+        cached?.row === row
+          ? cached.form
+          : createStepParameters(row, {
+              model,
+              history,
+              change,
+              focusRow,
+              member:
+                cached?.form.querySelector<HTMLSelectElement>("[name=member]")
+                  ?.value,
+              cancel: () => {
+                changeExpanded([row.id], false)
+                focusRow()
+              },
+            })
+      requireElement(tree, `[data-node="${row.id}"] .shapr-details`).append(
+        form,
+      )
+      editors.set(row.id, { row, form })
+    }
     paintSelection()
     $("[data-action=fresh]").hidden = !sample
     const undo = $("[data-action=undo-edit]")
@@ -370,22 +357,7 @@ export function mountShaprSidebar(
     undo.textContent = "Undo " + (doc.action ?? "")
   }
   function detail(row: FeatureRow) {
-    if (row.error) return row.error
-    if (row.poseOperation && row.refs.length === 1) {
-      const ref = row.refs[0],
-        p = placementOf(row).poses[ref]
-      return (
-        model.label(ref) +
-        " · X " +
-        number(p.x) +
-        " mm · Y " +
-        number(p.y) +
-        " mm · " +
-        number(p.rot) +
-        "° · " +
-        face(p.side)
-      )
-    }
+    if (row.error || hasParameters(row)) return row.error
     return row.refs.length
       ? row.refs.map((id) => model.label(id)).join(", ") + " · " + row.summary
       : row.summary
@@ -403,7 +375,6 @@ export function mountShaprSidebar(
         filter.length !== partFilter.length ||
         filter.some((id, i) => id !== partFilter[i])
     if (!changed && !filterChanged) return
-    card.close()
     if (changed) {
       doc = next
       rows = history.evaluate().rows
@@ -473,8 +444,7 @@ export function mountShaprSidebar(
         null,
       )
     if (one && group === null) {
-      if (one.poseOperation || one.kind === "Board")
-        choices.push(choice("edit", "Edit parameters"))
+      if (hasParameters(one)) choices.push(choice("edit", "Edit parameters"))
       choices.push(choice("rename", "Rename"))
     }
     if (one)
@@ -623,7 +593,6 @@ export function mountShaprSidebar(
         selected = new Set(ids)
         anchor = ids[0]
         bulk = true
-        card.close()
         paintSelection()
         buttonFor(anchor)?.focus()
         break
@@ -706,7 +675,6 @@ export function mountShaprSidebar(
     host.hidden = true
     toggle.setAttribute("aria-expanded", "false")
     menu.close()
-    card.close()
     toggle.focus({ preventScroll: true })
   }
   function open() {
@@ -715,6 +683,21 @@ export function mountShaprSidebar(
     tree.focus({ preventScroll: true })
   }
   toggle.onclick = () => (host.hidden ? open() : close())
+  requireElement(root, "#stage").addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.button !== 0) return
+      const form =
+        document.activeElement?.closest<HTMLFormElement>(".shapr-parameters")
+      if (!form || !tree.contains(form)) return
+      if (form.reportValidity()) form.requestSubmit()
+      else {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
+    },
+    { capture: true, signal: api.signal },
+  )
   search.oninput = () => {
     clearSelection()
     render()
@@ -725,7 +708,6 @@ export function mountShaprSidebar(
       anchor = id
       bulk = false
     }
-    card.close()
     paintSelection()
     openContext(button, [...selected])
   }
@@ -749,6 +731,10 @@ export function mountShaprSidebar(
     if (button.dataset.expand) {
       const id = Number(button.dataset.expand)
       changeExpanded([id], !expanded.has(id))
+      tree
+        .querySelector<HTMLButtonElement>(`[data-expand="${id}"]`)
+        ?.focus({ preventScroll: true })
+      editors.get(id)?.form.scrollIntoView({ block: "nearest" })
       return
     }
     if (button.dataset.group) {
@@ -830,6 +816,7 @@ export function mountShaprSidebar(
     }
   })
   tree.addEventListener("contextmenu", (e) => {
+    if (e.target instanceof Element && e.target.closest("form")) return
     const li =
       e.target instanceof Element
         ? e.target.closest<HTMLElement>("[data-node],[data-node-group]")
@@ -854,7 +841,6 @@ export function mountShaprSidebar(
     tree,
     (node) => {
       const id = Number(node.dataset.node)
-      card.close()
       menu.close()
       return node.dataset.break
         ? { ids: [], breakpoint: true }
@@ -913,9 +899,7 @@ export function mountShaprSidebar(
       !(e.target instanceof Element) ||
       e.defaultPrevented ||
       dialog.open ||
-      e.target.closest(
-        "input,textarea,select,.shapr-parameter-card,[role=menu]",
-      )
+      e.target.closest("input,textarea,select,form,[role=menu]")
     )
       return
     const k = e.key.toLowerCase(),
@@ -928,7 +912,6 @@ export function mountShaprSidebar(
       api.undoRedo(k === "y" || e.shiftKey ? "redo" : "undo")
     else if (cmd && k === "a") {
       selected = new Set(shown)
-      card.close()
       paintSelection()
     } else if (e.altKey && (k === "l" || e.code === "KeyL")) run("collapse-all")
     else if ((k === "delete" || k === "backspace") && ids.length) {

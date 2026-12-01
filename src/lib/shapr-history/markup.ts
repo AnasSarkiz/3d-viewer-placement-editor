@@ -22,7 +22,7 @@ export function panelMarkup(menuAttrs: string) {
   </div>
   <div class="history-content"><ol class="history-steps shapr-tree" aria-label="History steps" tabindex="0"></ol></div>
   <div class="history-feedback"><output class="history-message" aria-live="polite"></output><button type="button" class="history-link-button" data-action="undo-edit" hidden>Undo</button></div>
-  <footer class="history-source"><a href="https://support.shapr3d.com/hc/en-us/articles/11567903089180-History" target="_blank" rel="noreferrer">Shapr3D reference</a></footer>`
+  <footer class="history-source"><a href="https://support.shapr3d.com/hc/en-us/article_attachments/11017077131036#page=80" target="_blank" rel="noreferrer">Shapr3D History reference</a></footer>`
 }
 
 export function groupMarkup(
@@ -44,10 +44,12 @@ export function stepMarkup(
   selected: boolean,
   details: string | null,
   menuAttrs: string,
+  viewerId: string,
 ) {
   const { id } = row,
     title = esc(row.title),
     open = details !== null
+  const detailsId = esc(viewerId) + "-history-parameters-" + id
   const state = row.error
     ? "error"
     : row.suppressed
@@ -64,11 +66,11 @@ export function stepMarkup(
   const status = labels[state]
   return `<li class="shapr-feature" data-node="${id}" data-state="${state}" style="--depth:${row.path.length}">
     <div class="shapr-feature-line">
-      <button type="button" class="shapr-expand" data-expand="${id}" aria-expanded="${open}" aria-label="${open ? "Collapse" : "Expand"} ${title}">${icon(open ? "chevron-down" : "chevron-right")}</button>
-      <button type="button" class="shapr-row" data-row="${id}" aria-pressed="${selected}" aria-label="${title}">${icon(row.icon)}<span>${title}</span>${status ? `<small>${status}</small>` : ""}</button>
+      <button type="button" class="shapr-expand" data-expand="${id}" aria-controls="${detailsId}" aria-expanded="${open}" aria-label="${open ? "Collapse" : "Expand"} ${title}">${icon(open ? "chevron-down" : "chevron-right")}</button>
+      <button type="button" class="shapr-row" data-row="${id}" aria-controls="${detailsId}" aria-pressed="${selected}" aria-label="${title}">${icon(row.icon)}<span>${title}</span>${status ? `<small>${status}</small>` : ""}</button>
       <button type="button" class="shapr-more" data-step-options="${id}" aria-label="Options for ${title}" ${menuAttrs}>⋯</button>
     </div>
-    ${open ? `<div class="shapr-details">${esc(details)}</div>` : ""}
+    <div class="shapr-details" id="${detailsId}" ${open ? "" : "hidden"}>${esc(details)}</div>
   </li>`
 }
 

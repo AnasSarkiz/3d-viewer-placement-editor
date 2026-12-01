@@ -15,7 +15,7 @@ bun test
 
 The Cosmos example uses the RP2040 motor controller Circuit JSON from release v1.0.57. Its supplier models load from the URLs in that release. Footprint envelopes appear where a model is unavailable. [RP2040 release data](https://registry-api.tscircuit.com/package_releases/get_preview_circuit_json?package_name_with_version=imrishabh18%2Frp2040-motor-controller%401.0.57)
 
-Open **03-history → Shapr3D** in Cosmos for a populated RP2040 history. Edit a step’s parameters, reorder or suppress it, or insert a breakpoint to inspect the board at that point. **Start fresh** clears the example edits. The sidebar follows [Shapr3D’s History reference](https://support.shapr3d.com/hc/en-us/articles/11567903089180-History).
+Open **03-history → Shapr3D** in Cosmos for a populated RP2040 history. Select a step or expand its chevron to edit its parameters directly in the History list. You can also reorder or suppress steps, or insert a breakpoint to inspect the board at that point. **Start fresh** clears the example edits. The sidebar follows the [classic Shapr3D History cards](https://support.shapr3d.com/hc/en-us/article_attachments/11017077131036#page=80).
 
 ### Source layout
 

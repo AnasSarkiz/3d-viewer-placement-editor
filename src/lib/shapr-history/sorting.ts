@@ -113,7 +113,7 @@ export function mountHistorySorting(
     if (
       !node ||
       event.target.closest(
-        "[data-step-options],[data-group-menu],[data-expand],[data-action],input",
+        "[data-step-options],[data-group-menu],[data-expand],[data-action],form",
       )
     )
       return

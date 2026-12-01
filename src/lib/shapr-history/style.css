@@ -48,46 +48,19 @@
   color: white;
   border-color: #285983;
 }
-.circuit-json-3d-placement-viewer .shapr-parameter-card {
-  position: absolute;
-  right: calc(100% + 12px);
-  bottom: 12px;
-  z-index: 4;
-  width: 248px;
-  padding: 12px;
-  max-height: 95%;
-  overflow: auto;
-  background: #fff;
-  border: 1px solid #b4c4d1;
-  border-radius: 7px;
-  box-shadow: 0 3px 14px #172e451c;
-}
-.circuit-json-3d-placement-viewer .shapr-parameter-card header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.circuit-json-3d-placement-viewer .shapr-parameter-card h3 {
-  font-size: 15px;
-  margin: 0;
-}
-.circuit-json-3d-placement-viewer .shapr-parameter-card .history-member {
+.circuit-json-3d-placement-viewer .shapr-parameter-fields {
   display: grid;
-  gap: 4px;
-  font-size: 13px;
-  margin-bottom: 8px;
+  gap: 5px;
+  user-select: text;
 }
-.circuit-json-3d-placement-viewer .shapr-parameter-card .history-edit-fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.circuit-json-3d-placement-viewer .shapr-parameter-fields label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 8px;
+  align-items: center;
 }
-@container placement-viewer (max-width: 760px) {
-  .circuit-json-3d-placement-viewer .shapr-parameter-card {
-    bottom: calc(100% + 5px);
-    right: 8px;
-    max-height: 40dvh;
-    width: min(260px, calc(100vw - 24px));
-  }
+.circuit-json-3d-placement-viewer .shapr-parameter-fields :is(input, select) {
+  width: 100%;
 }
 /* Shapr3D-style History tree */
 .circuit-json-3d-placement-viewer .shapr-history {
@@ -426,53 +399,6 @@
 }
 .circuit-json-3d-placement-viewer .shapr-history .history-feedback {
   justify-content: space-between;
-}
-.circuit-json-3d-placement-viewer .shapr-history .shapr-parameter-card header {
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-.circuit-json-3d-placement-viewer
-  .shapr-history
-  .shapr-parameter-card
-  header:active {
-  cursor: grabbing;
-}
-.circuit-json-3d-placement-viewer .history-card-settings {
-  margin-left: auto;
-  position: relative;
-}
-.circuit-json-3d-placement-viewer .history-card-settings summary {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 28px;
-  cursor: pointer;
-  list-style: none;
-}
-.circuit-json-3d-placement-viewer
-  .history-card-settings
-  summary::-webkit-details-marker {
-  display: none;
-}
-.circuit-json-3d-placement-viewer .history-card-settings label {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  background: white;
-  border: 1px solid #c5d2dd;
-  padding: 7px;
-  border-radius: 4px;
-  font-size: 12px;
-}
-.circuit-json-3d-placement-viewer .history-card-settings input {
-  width: 14px;
-  height: 14px;
 }
 @container placement-viewer (max-width: 760px) {
   .circuit-json-3d-placement-viewer aside.shapr-history {
