@@ -14,6 +14,8 @@ await build({
   splitting: true,
   minify: true,
   sourcemap: true,
+  // Exclude Node-only compiler paths from the browser bundle.
+  define: { "process.versions.node": "undefined" },
   loader: { ".wasm": "dataurl" },
   external: ["react", "react-dom", "node:module", "node:fs", "node:path"],
 })
