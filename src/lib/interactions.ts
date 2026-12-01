@@ -460,8 +460,8 @@ export class NativePlacementInteractions {
     this.native.zoomBy(factor)
     this.invalidate()
   }
-  frameSelection() {
-    if (!this.model.selected.length) {
+  frameSelection(ids: readonly string[] = this.model.selected) {
+    if (!ids.length) {
       this.fit()
       return
     }
@@ -471,7 +471,7 @@ export class NativePlacementInteractions {
     }
     const { THREE } = this.native,
       bounds = new THREE.Box3()
-    for (const id of this.model.selected) {
+    for (const id of ids) {
       const box = this.boxes.get(id)
       if (box && !box.isEmpty()) {
         bounds.union(box)
@@ -680,12 +680,14 @@ export class NativePlacementInteractions {
     dy = 0,
     degrees = 0,
     flipSide = false,
+    absoluteFields,
   }: PlacementTransform) {
     const g = this.activeMove
     if (!g) return false
     if (degrees || flipSide) this.reanchorConstrainedMove(g)
     const point = this.pending ?? g.last
     this.pending = null
+    if (absoluteFields?.includes("rot")) g.absoluteRotation = true
     g.degrees = ((g.degrees ?? 0) + degrees) % 360
     if (flipSide) g.flipped = !g.flipped
     g.nudgeX = (g.nudgeX ?? 0) + dx
@@ -698,12 +700,15 @@ export class NativePlacementInteractions {
     }
     return true
   }
-  rotateSelection(degrees: number) {
+  rotateSelection(
+    degrees: number,
+    absoluteFields: PlacementTransform["absoluteFields"] = [],
+  ) {
     if (!degrees) return
     const ids = this.model.selected,
       pivot = this.model.handleCenter(this.state.pivot)
     const before = this.model.poses
-    this.model.applyPlacement({ degrees, pivot })
+    this.model.applyPlacement({ degrees, pivot, absoluteFields })
     if (this.model.poses !== before) this.animateRotation(ids, pivot, degrees)
   }
   setSelectionAxes(values: PlacementAxes) {
@@ -1580,7 +1585,7 @@ export class NativePlacementInteractions {
       const side = this.visibleSide()
       for (const part of this.model.parts) {
         const pose = this.model.poses[part.id]
-        if (pose.side !== side) continue
+        if (!this.model.isVisible(part.id) || pose.side !== side) continue
         g.polygons.set(part.id, this.picking.marqueeOutline(part, side))
       }
     }

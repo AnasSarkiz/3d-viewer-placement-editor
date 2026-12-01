@@ -202,10 +202,9 @@ const editorPaths = {
     "m3 12 8.7-8.7a.5.5 0 0 1 .6 0L21 12l-8.7 8.7a.5.5 0 0 1-.6 0z",
     "m5.5 12 5.1.5L12 18l1.4-5.5 5.1-.5-5.1-1.1L12 6l-1.4 4.9z",
   ],
-  "scene-grid": [
-    "m2 12 10-6 10 6-10 6z",
-    "m5.3 10 10 6m-6.7-8 10 6m-3.3-6-10 6m13.4-4-10 6",
-  ],
+  "chevron-right": ["m9 5 7 7-7 7"],
+  folder: ["M3 7V5h6l2 2h10v12H3z"],
+  "list-filter": ["M3 6h18M7 12h10m-7 6h4"],
   inspector: ["M4 5h16v15H4z", "M4 9h16m-11 4h8m-8 3h5"],
   "focus-object": [
     "M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4",

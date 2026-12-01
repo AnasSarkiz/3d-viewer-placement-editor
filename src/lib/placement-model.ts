@@ -34,6 +34,7 @@ interface PlacementGesture {
   base: PoseMap
   ids: string[]
   center: ComponentCenter
+  absoluteFields?: readonly (keyof Pose)[]
 }
 
 export type PlacementChangeReason =
@@ -55,6 +56,7 @@ export interface PlacementTransform {
   degrees?: number
   flipSide?: boolean
   pivot?: Point
+  absoluteFields?: readonly (keyof Pose)[]
 }
 
 export type PlacementAxes = Partial<ComponentCenter> & { flipSide?: boolean }
@@ -68,8 +70,14 @@ export class PlacementModel {
   gesture: PlacementGesture | null = null
   onChange: (reason: PlacementChangeReason) => void = () => {}
   onBlocked?: () => void
+  onPlacementCommit?: (
+    before: PlacementSnapshot,
+    after: PlacementSnapshot,
+    absoluteFields?: readonly (keyof Pose)[],
+  ) => void
+  isolatedIds: ReadonlySet<string> | null = null
 
-  private readonly authoredLocks: string[]
+  readonly authoredLocks: string[]
   private current: PlacementSnapshot
   private selection: string[] = []
   private past: PlacementSnapshot[] = []
@@ -96,6 +104,14 @@ export class PlacementModel {
 
   get poses() {
     return this.current.poses
+  }
+
+  get committedSnapshot() {
+    return this.gesture?.before ?? this.current
+  }
+
+  isVisible(id: string) {
+    return !this.isolatedIds || this.isolatedIds.has(id)
   }
 
   get selected(): readonly string[] {
@@ -158,11 +174,13 @@ export class PlacementModel {
           recent.includes(id) ? recent : this.groups.expand([id]),
         ),
       ),
-    ]
+    ].filter((id) => this.isVisible(id))
   }
 
   select(ids: readonly string[]) {
-    const next = [...new Set(ids)].filter((id) => this.partById.has(id))
+    const next = [...new Set(ids)].filter(
+      (id) => this.partById.has(id) && this.isVisible(id),
+    )
     if (
       next.length === this.selected.length &&
       next.every((id, i) => id === this.selected[i])
@@ -264,10 +282,12 @@ export class PlacementModel {
   // Pointer updates are relative to the start of the gesture's current step.
   transform(
     mapPose: (pose: Pose, center: ComponentCenter, id: string) => Pose,
+    absoluteFields?: readonly (keyof Pose)[],
   ) {
     const standalone = !this.gesture
     const gesture = this.begin()
     if (!gesture) return
+    gesture.absoluteFields = absoluteFields
     const { base, ids, center } = gesture
     const next = { ...this.poses }
     let modified = false
@@ -288,8 +308,15 @@ export class PlacementModel {
     if (standalone) this.commit()
   }
 
-  translate(dx: number, dy: number) {
-    this.transform((pose) => ({ ...pose, x: pose.x + dx, y: pose.y + dy }))
+  translate(
+    dx: number,
+    dy: number,
+    absoluteFields: readonly (keyof Pose)[] = [],
+  ) {
+    this.transform(
+      (pose) => ({ ...pose, x: pose.x + dx, y: pose.y + dy }),
+      absoluteFields,
+    )
   }
 
   rotate(degrees: number) {
@@ -302,16 +329,17 @@ export class PlacementModel {
     degrees = 0,
     flipSide = false,
     pivot,
+    absoluteFields = [],
   }: PlacementTransform) {
     if (!degrees && !flipSide) {
-      this.translate(dx, dy)
+      this.translate(dx, dy, absoluteFields)
       return
     }
     this.transform((pose, center) => {
       const next = rigidMove(pose, pivot ?? center, dx, dy, degrees)
       if (flipSide) next.side = oppositeSide(pose.side)
       return next
-    })
+    }, absoluteFields)
   }
 
   setAxes(
@@ -329,8 +357,12 @@ export class PlacementModel {
       this.gesture?.base ?? this.poses,
       this.gesture?.ids ?? this.selected,
     )
+    const targets = { x, y, rot }
     this.applyPlacement({
       pivot: center,
+      absoluteFields: (["x", "y", "rot"] as const).filter(
+        (key) => targets[key] !== undefined,
+      ),
       dx: (x ?? center.x) - center.x,
       dy: (y ?? center.y) - center.y,
       degrees: rot === undefined ? 0 : angleDelta(center.rot, rot),
@@ -344,7 +376,7 @@ export class PlacementModel {
 
   commit() {
     if (!this.gesture) return false
-    const { before, ids } = this.gesture
+    const { before, ids, absoluteFields } = this.gesture
     this.gesture = null
     const { board, groups, locks, lastMovedGroup } = this.current
     const boardChanged =
@@ -357,6 +389,7 @@ export class PlacementModel {
       before.lastMovedGroup === lastMovedGroup &&
       this.parts.every(({ id }) => !this.placementChanged(id, before.poses))
     ) {
+      this.current = before
       return false
     }
 
@@ -367,11 +400,26 @@ export class PlacementModel {
       else if (this.lastMovedGroup.includes(ids[0]))
         this.current = { ...this.current, lastMovedGroup: [] }
     }
+    this.onPlacementCommit?.(before, this.current, absoluteFields)
+    this.recordChange(before, "commit")
+    return true
+  }
+
+  private recordChange(
+    before: PlacementSnapshot,
+    reason: PlacementChangeReason,
+  ) {
     this.past.push(before)
     if (this.past.length > HISTORY_LIMIT) this.past.shift()
     this.future = []
-    this.onChange("commit")
-    return true
+    this.onChange(reason)
+  }
+
+  applyHistoryState(snapshot: PlacementSnapshot) {
+    const before = this.current
+    this.current = snapshot
+    this.restoreControls()
+    this.recordChange(before, "history-edit")
   }
 
   cancel() {

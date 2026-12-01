@@ -50,7 +50,6 @@ export const placementShell = `
         <button type="button" data-mode="rotate" id="design-mode-rotate" aria-label="Rotate tool" aria-pressed="false" title="Rotate tool (E)"><i data-icon="rotate-cw"></i><kbd>E</kbd></button>
         <button type="button" data-mode="outline" id="design-mode-outline" aria-label="Edit board outline" aria-pressed="false" title="Resize or reshape the board outline"><i data-icon="outline-points"></i></button>
       </div>
-      <button type="button" id="viewport-grid" data-during-move class="grid-toggle" title="Show grid" aria-label="Show grid" aria-pressed="false"><i data-icon="scene-grid"></i></button>
     </div>
   </div></div>
   <footer class="status flex items-center">

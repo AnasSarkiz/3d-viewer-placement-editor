@@ -8,6 +8,7 @@ export type {
   BoardPlacementChange,
   BoardSide,
   CircuitJson3dPlacementViewerProps,
+  InitialPlacementStep,
   PlacementChange,
   PlacementDraft,
   PlacementHistoryLayout,
@@ -20,6 +21,7 @@ export function CircuitJson3dPlacementViewer({
   sourcePath,
   resolveStaticAsset,
   historyLayout = "sidebar",
+  initialHistory,
   className,
   onDraftChange,
   onUsePrompt,
@@ -44,6 +46,7 @@ export function CircuitJson3dPlacementViewer({
         boardTitle,
         sourcePath,
         historyLayout,
+        initialHistory,
         resolveStaticAsset: (url: string) =>
           callbacks.current.resolveStaticAsset?.(url) ?? url,
         onDraftChange: (draft: import("./types").PlacementDraft) =>
@@ -67,6 +70,7 @@ export function CircuitJson3dPlacementViewer({
     boardTitle,
     sourcePath,
     historyLayout,
+    initialHistory,
     hasPromptHandler,
   ])
 

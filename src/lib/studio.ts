@@ -17,6 +17,7 @@ import {
 import { makePlacementDraft } from "./placement-draft"
 import { createPlacementGeometry } from "./placement-geometry"
 import { mountPlacementHistory } from "./placement-history"
+import { mountShaprSidebar } from "./shapr-history/panel"
 import {
   PlacementModel,
   type GroupAction,
@@ -105,10 +106,10 @@ export function mountPlacementViewer(
   function currentSide() {
     return gestures?.visibleSide() ?? "top"
   }
-  function followSelection() {
-    if (!gestures || !model.selected.length) return
-    const side = model.poses[model.selected[0]].side
-    if (!model.selected.every((id) => model.poses[id].side === side)) return
+  function followSelection(ids: readonly string[] = model.selected) {
+    if (!gestures || !ids.length) return
+    const side = model.poses[ids[0]].side
+    if (!ids.every((id) => model.poses[id].side === side)) return
     // Follow the destination while a sided preset is still animating.
     const expectedSide =
       viewName === "Top" ||
@@ -147,7 +148,6 @@ export function mountPlacementViewer(
       mode,
       pivot: settings.pivot,
       selected: model.selected,
-      grid: settings.showGrid,
     })
   }
   function setView(view: ViewName) {
@@ -379,8 +379,9 @@ export function mountPlacementViewer(
     const degrees =
       kind === "to" ? angleDelta(model.poses[active].rot, value) : value % 360
     designUI.hideRotation()
-    if (degrees && !gestures.transformMove({ degrees }))
-      gestures.rotateSelection(degrees)
+    const absoluteFields = kind === "to" ? (["rot"] as const) : []
+    if (degrees && !gestures.transformMove({ degrees, absoluteFields }))
+      gestures.rotateSelection(degrees, absoluteFields)
     native?.canvas.focus({ preventScroll: true })
   }
   function toggleLock() {
@@ -609,7 +610,6 @@ export function mountPlacementViewer(
   })
   renderIcons(root)
 
-  model.onChange = sync
   model.onBlocked = () =>
     toast(
       "Selection contains locked components. Unlock in Transform to move them.",
@@ -647,10 +647,6 @@ export function mountPlacementViewer(
         gestures?.cancelGesture()
         model.select([])
       },
-      toggleGrid() {
-        settings.showGrid = !settings.showGrid
-        syncTools()
-      },
       setMode,
       openDialog,
       applyRotation,
@@ -673,7 +669,7 @@ export function mountPlacementViewer(
     },
     signal,
   )
-  const placementHistory = mountPlacementHistory(root, model, historyLayout, {
+  const historyOptions = {
     identifier,
     prepareChange() {
       if (boardPick) {
@@ -688,7 +684,44 @@ export function mountPlacementViewer(
       gestures?.cancelGesture()
     },
     afterChange: followSelection,
-  })
+  }
+  function updateIsolation() {
+    if (!native) return
+    for (const [id, roots] of native.roots)
+      for (const component of roots) component.visible = model.isVisible(id)
+    gestures?.setHover(null)
+    gestures?.invalidate()
+  }
+  const placementHistory =
+    historyLayout === "shapr3d"
+      ? mountShaprSidebar(root, model, {
+          ...historyOptions,
+          signal,
+          sample: Boolean(options.initialHistory?.length),
+          undoRedo: editHistory,
+          zoomTo(ids) {
+            followSelection(ids)
+            gestures?.frameSelection(ids)
+          },
+          isolate(ids) {
+            model.isolatedIds = ids?.length ? new Set(ids) : null
+            model.select(model.selected)
+            updateIsolation()
+          },
+        })
+      : mountPlacementHistory(root, model, historyLayout, historyOptions)
+  for (const { pcbComponentIds, ...placement } of options.initialHistory ??
+    []) {
+    if (
+      !pcbComponentIds.length ||
+      !pcbComponentIds.every((id) => model.partById.has(id)) ||
+      !model.begin([...new Set(pcbComponentIds)])
+    )
+      continue
+    model.applyPlacement(placement)
+    model.commit()
+  }
+  model.onChange = sync
   sync("load")
   async function mount() {
     try {
@@ -702,7 +735,10 @@ export function mountPlacementViewer(
           resolveStaticAsset,
           cameraType: "orthographic",
           onProjectionChange: refreshDesign,
-          onGeometryChange: (ids) => gestures?.refreshGeometry(ids),
+          onGeometryChange: (ids) => {
+            gestures?.refreshGeometry(ids)
+            if (model.isolatedIds) updateIsolation()
+          },
           onViewChange: viewChanged,
           onProgress: (fraction) => {
             const percent = Math.round(fraction * 100)
@@ -743,6 +779,7 @@ export function mountPlacementViewer(
         enteringAngle: () => designUI.rotationOpen,
       })
       gestures = interaction
+      if (model.isolatedIds) updateIsolation()
       boardEdits.attach(native, interaction, {
         busy: () => Boolean(boardPick),
         getSnap: () => settings.snap,
