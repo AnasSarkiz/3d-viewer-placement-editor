@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client"
 import * as THREE from "three"
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
 import type { BoardSide } from "../types"
+import type { Pose, PoseMap } from "./placement-types"
 import type { PlacementBoard } from "./read-placement-board"
 
 type GeometryEngine = "jscad" | "manifold"
@@ -17,8 +18,7 @@ const PlacementCadViewer = CadViewer as ComponentType<
   }
 >
 
-type Pose = { x: number; y: number; rot: number; side: BoardSide }
-type ViewName =
+export type ViewName =
   | "Perspective"
   | "Isometric"
   | "Custom"
@@ -29,7 +29,7 @@ type ViewName =
   | "Back"
   | "Right"
   | "Left"
-type Projection = "orthographic" | "perspective"
+export type Projection = "orthographic" | "perspective"
 type Camera = THREE.PerspectiveCamera | THREE.OrthographicCamera
 type FrameListener = (time: number, delta: number) => void
 type NativeScene = {
@@ -400,7 +400,7 @@ export async function createNativeViewer(
 
   // Transforms use Circuit JSON world coordinates, Z up, in millimetres.
   // Move from the original footprint frame into the staged footprint frame.
-  function applyPoses(poses: Record<string, Pose>) {
+  function applyPoses(poses: PoseMap) {
     for (const [id, groups] of roots) {
       const original = originals.get(id)!
       const pose = poses[id] ?? original
@@ -767,3 +767,5 @@ export async function createNativeViewer(
     removeFrameListener: context.removeFrameListener,
   }
 }
+
+export type NativeViewer = Awaited<ReturnType<typeof createNativeViewer>>

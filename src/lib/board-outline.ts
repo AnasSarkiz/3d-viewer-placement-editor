@@ -1,11 +1,17 @@
+import type {
+  BoardBounds,
+  PlacementBoardDefinition,
+  Point,
+} from "./placement-types"
+
 const EPS = 0.000001
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
-const samePoint = (a, b) =>
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+const samePoint = (a: Point, b: Point) =>
   Math.abs(a.x - b.x) < EPS && Math.abs(a.y - b.y) < EPS
-export const sameOutline = (a, b) =>
+export const sameOutline = (a: readonly Point[], b: readonly Point[]) =>
   a === b || (a.length === b.length && a.every((p, i) => samePoint(p, b[i])))
 
-export function bounds(points) {
+export function bounds(points: readonly Point[]): BoardBounds {
   let left = Infinity,
     right = -Infinity,
     bottom = Infinity,
@@ -25,12 +31,12 @@ export function bounds(points) {
 
 // A manufactured fillet is sampled into short chords in circuit JSON. Treat
 // the fillet as one handle and carry its samples together when it is pulled.
-export function controlOutline(board) {
+export function controlOutline(board: PlacementBoardDefinition) {
   const c = board.center ?? { x: 0, y: 0 },
     w = board.width / 2,
     h = board.height / 2
   const source =
-    board.outline?.length >= 3
+    board.outline && board.outline.length >= 3
       ? board.outline
       : [
           { x: c.x - w, y: c.y - h },
@@ -41,9 +47,9 @@ export function controlOutline(board) {
   const unique = source.filter(
     (p, i) => !i || distance(p, source[i - 1]) > 0.0001,
   )
-  if (distance(unique[0], unique.at(-1)) < 0.0001) unique.pop()
+  if (distance(unique[0], unique[unique.length - 1]) < 0.0001) unique.pop()
   const span = Math.max(board.width, board.height),
-    points = []
+    points: Point[] = []
   for (let i = 0; i < unique.length; i++) {
     const a = unique[i],
       b = unique[(i + 1) % unique.length]
@@ -60,17 +66,21 @@ export function controlOutline(board) {
     (p, i) => distance(p, points[(i + n - 1) % n]) > short,
   )
   const start = breaks.indexOf(true),
-    groups = []
+    groups: number[][] = []
   if (start < 0) return { points, groups: points.map((_, i) => [i]) }
   for (let k = 0; k < n; k++) {
     const i = (start + k) % n
     if (breaks[i]) groups.push([])
-    groups.at(-1).push(i)
+    groups[groups.length - 1].push(i)
   }
   return { points, groups }
 }
 
-export function transformOutline(points, from, to) {
+export function transformOutline(
+  points: Point[],
+  from: BoardBounds,
+  to: BoardBounds,
+): Point[] {
   if (
     samePoint(from.center, to.center) &&
     Math.abs(from.width - to.width) < EPS &&
@@ -85,7 +95,11 @@ export function transformOutline(points, from, to) {
   }))
 }
 
-export const scaleHandles = [
+export interface ScaleHandle extends Point {
+  name: string
+}
+
+export const scaleHandles: readonly ScaleHandle[] = [
   { name: "top-left", x: -1, y: 1 },
   { name: "top", x: 0, y: 1 },
   { name: "top-right", x: 1, y: 1 },
@@ -96,7 +110,13 @@ export const scaleHandles = [
   { name: "left", x: -1, y: 0 },
 ]
 
-export function dragBounds(from, handle, dx, dy, proportional) {
+export function dragBounds(
+  from: BoardBounds,
+  handle: ScaleHandle,
+  dx: number,
+  dy: number,
+  proportional: boolean,
+): BoardBounds {
   const { x, y } = handle,
     min = 0.01
   let width = x ? Math.max(min, from.width + x * dx) : from.width
@@ -119,13 +139,14 @@ export function dragBounds(from, handle, dx, dy, proportional) {
   }
 }
 
-const cross = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
-const between = (p, a, b) =>
+const cross = (a: Point, b: Point, c: Point) =>
+  (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+const between = (p: Point, a: Point, b: Point) =>
   p.x >= Math.min(a.x, b.x) - EPS &&
   p.x <= Math.max(a.x, b.x) + EPS &&
   p.y >= Math.min(a.y, b.y) - EPS &&
   p.y <= Math.max(a.y, b.y) + EPS
-function intersects(a, b, c, d) {
+function intersects(a: Point, b: Point, c: Point, d: Point) {
   const s1 = cross(a, b, c),
     s2 = cross(a, b, d),
     s3 = cross(c, d, a),
@@ -138,17 +159,22 @@ function intersects(a, b, c, d) {
     (Math.abs(s4) <= EPS && between(b, c, d))
   )
 }
-const signedArea = (pts) =>
+const signedArea = (pts: readonly Point[]) =>
   pts.reduce(
     (s, p, i) =>
       s + p.x * pts[(i + 1) % pts.length].y - p.y * pts[(i + 1) % pts.length].x,
     0,
   )
 
-export function moveWaypoint(points, group, dx, dy) {
+export function moveWaypoint(
+  points: Point[],
+  group: readonly number[],
+  dx: number,
+  dy: number,
+) {
   if (!dx && !dy) return points
   const next = points.slice(),
-    edges = new Set(),
+    edges = new Set<number>(),
     n = points.length
   for (const i of group) {
     next[i] = { x: points[i].x + dx, y: points[i].y + dy }

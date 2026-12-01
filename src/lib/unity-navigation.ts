@@ -1,5 +1,26 @@
-const namespace = "http://www.w3.org/2000/svg"
-const axes = [
+import type { Vector3 } from "three"
+import type { NativePlacementInteractions } from "./interactions"
+import type { ViewName } from "./native-viewer"
+import type { Point } from "./placement-types"
+import { createSvgElement as svg } from "./viewer-markup"
+import type { CameraMotion } from "./viewport-gesture"
+
+interface AxisView {
+  axis: "X" | "Y" | "Z"
+  sign: number
+  view: ViewName
+  color?: string
+}
+
+interface GizmoDrag extends CameraMotion {
+  pointer: number
+  origin: Point
+  last: Point
+  moved: boolean
+  pressed: SVGElement | null
+}
+
+const axes: AxisView[] = [
   { axis: "X", sign: 1, view: "Right", color: "#cb5258" },
   { axis: "X", sign: -1, view: "Left" },
   { axis: "Y", sign: 1, view: "Back", color: "#75ab4d" },
@@ -7,18 +28,12 @@ const axes = [
   { axis: "Z", sign: 1, view: "Top", color: "#5685c6" },
   { axis: "Z", sign: -1, view: "Bottom" },
 ]
-function svg(tag, attributes = {}) {
-  const node = document.createElementNS(namespace, tag)
-  for (const [name, value] of Object.entries(attributes))
-    node.setAttribute(name, value)
-  return node
-}
-function title(node, text) {
+function title(node: SVGElement, text: string) {
   const element = svg("title")
   element.textContent = text
   node.append(element)
 }
-function keyActivate(node, activate) {
+function keyActivate(node: SVGElement, activate: () => void) {
   node.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return
     e.preventDefault()
@@ -26,8 +41,10 @@ function keyActivate(node, activate) {
     activate()
   })
 }
-export function mountUnityNavigation(stage, interaction) {
-  if (!stage) return () => {}
+export function mountUnityNavigation(
+  stage: HTMLElement,
+  interaction: NativePlacementInteractions,
+) {
   const native = interaction.native,
     { THREE, controls } = native
   const nav = document.createElement("div")
@@ -76,7 +93,7 @@ export function mountUnityNavigation(stage, interaction) {
   })
   const toggle = () => native.toggleProjection()
   keyActivate(cube, toggle)
-  function activate(view) {
+  function activate(view?: ViewName) {
     if (!view) {
       toggle()
       return
@@ -95,7 +112,7 @@ export function mountUnityNavigation(stage, interaction) {
     })
     title(group, axis.view + " view")
     keyActivate(group, () => activate(axis.view))
-    const point = (along) => {
+    const point = (along: number) => {
       const position = new THREE.Vector3()
       return position.setComponent(index, along * axis.sign)
     }
@@ -148,11 +165,11 @@ export function mountUnityNavigation(stage, interaction) {
   const lastQuaternion = new THREE.Quaternion(0, 0, 0, 0)
   const inverse = new THREE.Quaternion(),
     v = new THREE.Vector3()
-  function project(world) {
+  function project(world: Vector3) {
     v.copy(world).applyQuaternion(inverse)
     return { x: 48 + v.x, y: 43 - v.y, z: v.z }
   }
-  const polygon = (points) =>
+  const polygon = (points: readonly Point[]) =>
     points.map((p) => p.x.toFixed(2) + "," + p.y.toFixed(2)).join(" ")
   function render() {
     const projection = native.getProjection()
@@ -185,12 +202,12 @@ export function mountUnityNavigation(stage, interaction) {
       const labelAt = project(a.labelPoint),
         tip = project(a.tip),
         start = project(a.start)
-      a.hit.setAttribute("x1", start.x)
-      a.hit.setAttribute("y1", start.y)
-      a.hit.setAttribute("x2", tip.x)
-      a.hit.setAttribute("y2", tip.y)
-      a.caption.setAttribute("x", labelAt.x)
-      a.caption.setAttribute("y", labelAt.y)
+      a.hit.setAttribute("x1", String(start.x))
+      a.hit.setAttribute("y1", String(start.y))
+      a.hit.setAttribute("x2", String(tip.x))
+      a.hit.setAttribute("y2", String(tip.y))
+      a.caption.setAttribute("x", String(labelAt.x))
+      a.caption.setAttribute("y", String(labelAt.y))
       a.caption.style.display = Math.abs(depth) > 0.95 ? "none" : ""
       for (const { nodes, points } of a.faces) {
         const pts = points.map(project)
@@ -216,7 +233,7 @@ export function mountUnityNavigation(stage, interaction) {
       for (const item of order) solids.append(item.node)
     }
   }
-  let drag = null
+  let drag: GizmoDrag | null = null
   widget.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || drag || !interaction.beginWidgetNavigation()) return
     e.preventDefault()
@@ -228,11 +245,14 @@ export function mountUnityNavigation(stage, interaction) {
       origin,
       last: origin,
       moved: false,
-      pressed: e.target.closest("[data-view],.unity-gizmo-cube"),
+      pressed:
+        e.target instanceof Element
+          ? e.target.closest<SVGElement>("[data-view],.unity-gizmo-cube")
+          : null,
     }
     widget.setPointerCapture(e.pointerId)
   })
-  function motion(e) {
+  function motion(e: PointerEvent) {
     if (e.pointerId !== drag?.pointer) return
     if (
       !drag.moved &&
@@ -249,7 +269,7 @@ export function mountUnityNavigation(stage, interaction) {
     )
     drag.last = { x: e.clientX, y: e.clientY }
   }
-  function finish(e) {
+  function finish(e: PointerEvent) {
     if (e.pointerId !== drag?.pointer) return
     if (e.type === "pointerup") motion(e)
     const clicked = e.type === "pointerup" && !drag.moved ? drag.pressed : null
@@ -258,10 +278,15 @@ export function mountUnityNavigation(stage, interaction) {
     if (widget.hasPointerCapture(e.pointerId))
       widget.releasePointerCapture(e.pointerId)
     controls.dispatchEvent({ type: "end" })
-    if (clicked) activate(clicked.dataset.view)
+    if (clicked)
+      activate(axes.find(({ view }) => view === clicked.dataset.view)?.view)
   }
   widget.addEventListener("pointermove", motion)
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+  for (const type of [
+    "pointerup",
+    "pointercancel",
+    "lostpointercapture",
+  ] as const)
     widget.addEventListener(type, finish)
   nav.append(widget)
   stage.append(nav)

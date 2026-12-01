@@ -1,17 +1,15 @@
 import { expect, test } from "bun:test"
 import { placementBoard } from "../src/example-data/placement-board"
-import { BoardEdits } from "../src/lib/board-edits.js"
-import { makePlacementDraft } from "../src/lib/placement-draft.js"
-import {
-  PlacementModel,
-  reviseHistoryPlacement,
-} from "../src/lib/placement-model.js"
+import { BoardEdits } from "../src/lib/board-edits"
+import { makePlacementDraft } from "../src/lib/placement-draft"
+import { PlacementModel } from "../src/lib/placement-model"
+import { reviseHistoryPlacement } from "../src/lib/placement-history-state"
 import { readPlacementBoard } from "../src/lib/read-placement-board"
 
 function session() {
   const circuit = structuredClone(placementBoard)
   const { parts, board } = readPlacementBoard(circuit)
-  const boardEdits = new BoardEdits(circuit)
+  const boardEdits = new BoardEdits(circuit, board)
   const model = new PlacementModel(
     parts,
     { ...board, boardTitle: "Sensor hub" },
@@ -21,13 +19,13 @@ function session() {
 }
 
 test("commits an absolute group transform and keeps Circuit JSON unchanged", () => {
-  const { circuit, model, boardEdits } = session()
+  const { circuit, model } = session()
   model.select(["pcb_U1", "pcb_C1"])
-  expect(model.begin()).toBe(true)
+  expect(model.begin()).toBeTruthy()
   model.applyPlacement({ dx: 1, dy: 2, degrees: 90, flipSide: true })
   expect(model.commit()).toBe(true)
 
-  const draft = makePlacementDraft(model, boardEdits, model.prompt())
+  const draft = makePlacementDraft(model)
   expect(draft.changes).toHaveLength(2)
   expect(draft.changes[0]).toEqual({
     reference: "U1",
@@ -78,9 +76,14 @@ test("revises only fields that later steps did not explicitly set", () => {
     rot: 0,
     side: "bottom",
   })
-  expect(edited?.[2][id]).toEqual({ x: 5, y: 3, rot: 90, side: "bottom" })
-  expect(edited?.[3][id]).toEqual({ x: -6, y: 3, rot: 90, side: "bottom" })
-  expect(states[3][id]).toEqual({ x: -6, y: -3, rot: 90, side: "top" })
+  expect(edited?.[2].poses[id]).toEqual({ x: 5, y: 3, rot: 90, side: "bottom" })
+  expect(edited?.[3].poses[id]).toEqual({
+    x: -6,
+    y: 3,
+    rot: 90,
+    side: "bottom",
+  })
+  expect(states[3].poses[id]).toEqual({ x: -6, y: -3, rot: 90, side: "top" })
 })
 
 test("reports PCB geometry edits as separate before and after snapshots", () => {
@@ -90,11 +93,7 @@ test("reports PCB geometry edits as separate before and after snapshots", () => 
   model.commit()
   boardEdits.sync(model.boardProposal)
 
-  const { changes, board } = makePlacementDraft(
-    model,
-    boardEdits,
-    boardEdits.prompt(),
-  )
+  const { changes, board } = makePlacementDraft(model)
   expect(changes).toHaveLength(0)
   expect(board?.before.width).toBe(42)
   expect(board?.after.width).toBe(44)
@@ -123,4 +122,26 @@ test("includes pad-only parts and skips a via footprint proxy", () => {
     [],
   )
   expect(parts.some((part) => part.id === "via_proxy")).toBe(false)
+})
+
+test("undo and redo restore component grouping and locks independently of poses", () => {
+  const { model } = session()
+  const ids = ["pcb_U1", "pcb_C1"]
+  model.select(ids)
+  model.editGroup("group")
+  model.setLocked(["pcb_U1"], true)
+  const poses = model.poses
+
+  expect(model.locked.has("pcb_U1")).toBe(true)
+  model.undo()
+  expect(model.locked.has("pcb_U1")).toBe(false)
+  expect(model.expandSelection(["pcb_U1"])).toEqual(ids)
+  model.undo()
+  expect(model.expandSelection(["pcb_U1"])).toEqual(["pcb_U1"])
+
+  model.redo()
+  model.redo()
+  expect(model.locked.has("pcb_U1")).toBe(true)
+  expect(model.expandSelection(["pcb_U1"])).toEqual(ids)
+  expect(model.poses).toBe(poses)
 })

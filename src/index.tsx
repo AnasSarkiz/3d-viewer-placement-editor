@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react"
-import { mountPlacementViewer } from "./lib/studio.js"
+import { mountPlacementViewer } from "./lib/studio"
 import type { CircuitJson3dPlacementViewerProps } from "./types"
 import "./index.css"
 

@@ -9,10 +9,18 @@ bun install
 bun run cosmos        # interactive fixtures
 bun run cosmos-export # static Cosmos site in cosmos-export/
 bun run build         # package and type declarations in dist/
+bun run typecheck
 bun test
 ```
 
 The Cosmos fixtures include an offline Sensor hub board, the published RP2040 motor controller Circuit JSON, and the four history layouts. The RP2040 fixture uses the v1.0.57 release. Its linked supplier models load from the model URLs in that release. Footprint envelopes appear where a model is unavailable. [RP2040 release data](https://registry-api.tscircuit.com/package_releases/get_preview_circuit_json?package_name_with_version=imrishabh18%2Frp2040-motor-controller%401.0.57)
+
+### Source layout
+
+- `src/index.tsx` exposes the React component and its typed callbacks. `studio.ts` mounts the viewer and connects the controls.
+- `placement-model.ts` owns draft poses, grouping, and undo snapshots. `placement-draft.ts` turns those snapshots into the host payload and prompt.
+- `interactions.ts` handles input. Viewport projection, picking, camera navigation, and guide drawing live in separate modules.
+- `native-viewer.tsx` adapts the tscircuit 3D scene. It applies draft poses to scene objects in board coordinates.
 
 ## Embedding
 
@@ -20,15 +28,19 @@ The Cosmos fixtures include an offline Sensor hub board, the published RP2040 mo
 import { CircuitJson3dPlacementViewer } from "@tscircuit/circuit-json-3d-placement-viewer"
 import "@tscircuit/circuit-json-3d-placement-viewer/styles.css"
 
-;<div style={{ height: "100%" }}>
-  <CircuitJson3dPlacementViewer
-    circuitJson={circuitJson}
-    boardTitle="Motor controller"
-    sourcePath="index.circuit.tsx"
-    onDraftChange={setPlacementDraft}
-    onUsePrompt={({ prompt }) => setComposerText(prompt)}
-  />
-</div>
+function PlacementTab() {
+  return (
+    <div style={{ height: "100%" }}>
+      <CircuitJson3dPlacementViewer
+        circuitJson={circuitJson}
+        boardTitle="Motor controller"
+        sourcePath="index.circuit.tsx"
+        onDraftChange={setPlacementDraft}
+        onUsePrompt={({ prompt }) => setComposerText(prompt)}
+      />
+    </div>
+  )
+}
 ```
 
 Pass the published Circuit JSON for a single PCB with a stable array reference. Replacing the array starts a new placement session. The viewer uses the host’s available height. WebGL is required for the viewport.

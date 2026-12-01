@@ -1,11 +1,11 @@
 import type {
   AnyCircuitElement,
   CadComponent,
-  PcbBoard,
   PcbComponent,
 } from "circuit-json"
 import type { BoardSide } from "../types"
-import { bounds } from "./board-outline.js"
+import { bounds } from "./board-outline"
+import type { PlacementBoardDefinition } from "./placement-types"
 
 export interface PlacementPart {
   id: string
@@ -25,7 +25,7 @@ export interface PlacementPart {
 }
 
 export interface PlacementBoard {
-  board: PcbBoard
+  board: PlacementBoardDefinition
   parts: PlacementPart[]
   cadByPart: Map<string, CadComponent[]>
 }
@@ -38,13 +38,23 @@ export function readPlacementBoard(
     throw new Error("Choose Circuit JSON containing one PCB board.")
   }
   const [rawBoard] = boards
-  let board = rawBoard
-  const hasDimensions =
-    (rawBoard.width ?? 0) > 0 &&
-    (rawBoard.height ?? 0) > 0 &&
-    Number.isFinite(rawBoard.width) &&
-    Number.isFinite(rawBoard.height)
-  if (!hasDimensions) {
+  const { width, height } = rawBoard
+  let board: PlacementBoardDefinition
+  if (
+    width &&
+    height &&
+    width > 0 &&
+    height > 0 &&
+    Number.isFinite(width) &&
+    Number.isFinite(height)
+  ) {
+    board = {
+      ...rawBoard,
+      width,
+      height,
+      center: rawBoard.center ?? { x: 0, y: 0 },
+    }
+  } else {
     const outline = rawBoard.outline
     if (
       !outline ||

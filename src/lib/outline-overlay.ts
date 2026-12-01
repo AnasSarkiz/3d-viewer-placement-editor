@@ -1,48 +1,62 @@
-import { scaleHandles } from "./board-outline.js"
+import { scaleHandles, type ScaleHandle } from "./board-outline"
+import { pointSegmentDistanceSquared } from "./board-boundary"
+import type { BoardBounds, Point } from "./placement-types"
+import { createSvgElement } from "./viewer-markup"
 
-const ns = "http://www.w3.org/2000/svg"
-function svg(parent, tag, attrs) {
-  const el = document.createElementNS(ns, tag)
-  for (const [name, value] of Object.entries(attrs))
-    el.setAttribute(name, value)
-  parent.append(el)
-  return el
+type Handle<K extends string, E extends SVGElement> = Point & {
+  kind: K
+  el: E
+  cursor: string
 }
-const coords = (points) =>
+type ScaleGrip = Handle<"scale", SVGRectElement> & { handle: ScaleHandle }
+type VertexGrip = Handle<"vertex", SVGCircleElement> & {
+  group: readonly number[]
+}
+
+export type OutlineHandle = ScaleGrip | VertexGrip
+
+function appendSvg<K extends keyof SVGElementTagNameMap>(
+  parent: Element,
+  tag: K,
+  attributes: Record<string, string | number>,
+) {
+  const element = createSvgElement(tag, attributes)
+  parent.append(element)
+  return element
+}
+const coords = (points: readonly Point[]) =>
   points.map((p) => p.x.toFixed(2) + "," + p.y.toFixed(2)).join(" ")
-const length = (x, y) => Math.hypot(x, y)
-function segmentDistance(p, a, b) {
-  const dx = b.x - a.x,
-    dy = b.y - a.y
-  const t = Math.max(
-    0,
-    Math.min(
-      1,
-      ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1),
-    ),
-  )
-  return length(p.x - a.x - t * dx, p.y - a.y - t * dy)
-}
-
 export class OutlineOverlay {
-  constructor(host, groups) {
-    this.svg = svg(host, "svg", {
+  readonly svg: SVGSVGElement
+  readonly handles: ScaleGrip[]
+  private readonly frame: SVGPolygonElement
+  private readonly halo: SVGPolygonElement
+  private readonly contour: SVGPolygonElement
+  private readonly vertices: VertexGrip[]
+
+  constructor(host: HTMLElement, groups: readonly (readonly number[])[]) {
+    this.svg = appendSvg(host, "svg", {
       class: "board-outline-overlay",
       "aria-hidden": "true",
     })
-    this.frame = svg(this.svg, "polygon", { class: "board-scale-frame" })
-    this.halo = svg(this.svg, "polygon", { class: "board-contour-halo" })
-    this.contour = svg(this.svg, "polygon", { class: "board-contour" })
+    this.frame = appendSvg(this.svg, "polygon", { class: "board-scale-frame" })
+    this.halo = appendSvg(this.svg, "polygon", { class: "board-contour-halo" })
+    this.contour = appendSvg(this.svg, "polygon", { class: "board-contour" })
     this.vertices = groups.map((group, i) => ({
       kind: "vertex",
+      x: 0,
+      y: 0,
       group,
-      el: svg(this.svg, "circle", { "data-outline-point": i, r: 3.7 }),
+      el: appendSvg(this.svg, "circle", { "data-outline-point": i, r: 3.7 }),
       cursor: "move",
     }))
     this.handles = scaleHandles.map((handle) => ({
       kind: "scale",
+      x: 0,
+      y: 0,
+      cursor: "move",
       handle,
-      el: svg(this.svg, "rect", {
+      el: appendSvg(this.svg, "rect", {
         "data-scale-handle": handle.name,
         x: -4.5,
         y: -4.5,
@@ -53,10 +67,15 @@ export class OutlineOverlay {
     }))
     this.show(false)
   }
-  show(visible) {
+  show(visible: boolean) {
     this.svg.style.display = visible ? "block" : "none"
   }
-  draw(points, state, project, active) {
+  draw(
+    points: readonly Point[],
+    state: BoardBounds,
+    project: (point: Point) => Point,
+    active: OutlineHandle | null,
+  ) {
     this.show(true)
     const projected = points.map(project),
       line = coords(projected)
@@ -70,8 +89,8 @@ export class OutlineOverlay {
       xy = x.y - mid.y,
       yx = y.x - mid.x,
       yy = y.y - mid.y
-    const wx = length(xx, xy) || 1,
-      wy = length(yx, yy) || 1
+    const wx = Math.hypot(xx, xy) || 1,
+      wy = Math.hypot(yx, yy) || 1
     const sine = Math.abs(xx * yy - xy * yx) / (wx * wy)
     // Offset the grips in screen pixels, so a corner point and the enclosing
     // square stay separately grabbable at every zoom and either board face.
@@ -104,12 +123,12 @@ export class OutlineOverlay {
       item.el.classList.toggle("active", item === active)
     }
   }
-  hit(p) {
+  hit(p: Point & { touch: boolean }): OutlineHandle | null {
     if (this.svg.style.display === "none") return null
-    let near = null,
+    let near: OutlineHandle | null = null,
       best = p.touch ? 17 : 9
     for (const item of [...this.handles, ...this.vertices]) {
-      const d = length(p.x - item.x, p.y - item.y)
+      const d = Math.hypot(p.x - item.x, p.y - item.y)
       if (d < best) {
         best = d
         near = item
@@ -117,11 +136,11 @@ export class OutlineOverlay {
     }
     return near
   }
-  onEdge(p, points) {
+  onEdge(p: Point & { touch: boolean }, points: readonly Point[]) {
     return points.some(
       (a, i) =>
-        segmentDistance(p, a, points[(i + 1) % points.length]) <=
-        (p.touch ? 9 : 5),
+        pointSegmentDistanceSquared(p, a, points[(i + 1) % points.length]) <=
+        (p.touch ? 9 : 5) ** 2,
     )
   }
 }

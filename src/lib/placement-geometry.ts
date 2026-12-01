@@ -1,16 +1,102 @@
+import type { AnyCircuitElement } from "circuit-json"
 import { ShapeUtils, Vector2 } from "three"
-import {
-  onBoard,
-  pointSegmentDistanceSquared,
-  roundedFootprintCrossesEdge,
-} from "./board-boundary.js"
+import type { BoardSide } from "../types"
+import { onBoard, pointSegmentDistanceSquared } from "./board-boundary"
+import { oppositeSide } from "./placement-transform"
+import type { Point, Pose, PoseMap } from "./placement-types"
+import type { PlacementPart } from "./read-placement-board"
+
+interface Courtyard {
+  points: Point[]
+  indices: number[][]
+  side: BoardSide
+}
+
+interface CourtyardInput {
+  type: "pcb_courtyard_rect" | "pcb_courtyard_outline"
+  center?: Point
+  width?: number
+  height?: number
+  ccw_rotation?: number
+  outline?: Point[]
+}
+
+interface PadInput extends Partial<Point> {
+  pcb_smtpad_id?: string
+  pcb_plated_hole_id?: string
+  pcb_port_id?: string
+  shape: string
+  points?: Point[]
+  rect_pad_width?: number
+  rect_pad_height?: number
+  outer_width?: number
+  outer_height?: number
+  width?: number
+  height?: number
+  outer_diameter?: number
+  radius?: number
+  rect_ccw_rotation?: number
+  ccw_rotation?: number
+  corner_radius?: number
+  rect_border_radius?: number
+  layer?: string
+  layers?: string[]
+  port_hints?: string[]
+}
+
+interface Pad {
+  id: string
+  center: Point
+  layers: readonly string[]
+  name?: string
+  contains(point: Point): boolean
+}
+
+interface FootprintRecord {
+  part: Pose & { id: string }
+  shapes: Courtyard[]
+  pads: Pad[]
+  cachedPose?: Pose
+  cachedPolygons?: ProjectedCourtyard[]
+}
+
+export interface ProjectedCourtyard {
+  id: string
+  side: BoardSide
+  points: Point[]
+  pieces: Point[][]
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+export interface CourtyardContact {
+  refs: [string, string]
+  area: number
+  regions: { side: BoardSide; points: Point[] }[]
+}
+
+export type PlacementAnchor = Point & { id: string; side: BoardSide } & (
+    | { kind: "origin" }
+    | { kind: "pad"; padId: string; padName?: string }
+  )
+
+interface AnchorSearch {
+  side?: BoardSide
+  ids?: readonly string[]
+  exclude?: readonly string[]
+  maxDistance?: number
+  project?: (anchor: PlacementAnchor) => Point
+}
 
 const degree = Math.PI / 180
 const epsilon = 1e-7
-const otherSide = (side) => (side === "top" ? "bottom" : "top")
-const valid = (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y)
+function isPoint(point: Partial<Point> | null | undefined): point is Point {
+  return Number.isFinite(point?.x) && Number.isFinite(point?.y)
+}
 
-export function footprintFrame(part, pose) {
+export function footprintFrame(part: Pose, pose: Pose) {
   const a = part.rot * degree,
     b = pose.rot * degree,
     sign = part.side === pose.side ? 1 : -1
@@ -23,12 +109,12 @@ export function footprintFrame(part, pose) {
   const yx = sb * ca - sign * cb * sa,
     yy = sb * sa + sign * cb * ca
   return {
-    apply(p) {
+    apply(p: Point): Point {
       const dx = p.x - part.x,
         dy = p.y - part.y
       return { x: pose.x + xx * dx + xy * dy, y: pose.y + yx * dx + yy * dy }
     },
-    unapply(p) {
+    unapply(p: Point): Point {
       const dx = p.x - pose.x,
         dy = p.y - pose.y
       return { x: part.x + xx * dx + yx * dy, y: part.y + xy * dx + yy * dy }
@@ -36,7 +122,7 @@ export function footprintFrame(part, pose) {
   }
 }
 
-function bounds(points) {
+function bounds(points: readonly Point[]) {
   let left = Infinity,
     right = -Infinity,
     top = -Infinity,
@@ -49,10 +135,19 @@ function bounds(points) {
   }
   return { left, right, top, bottom }
 }
-function courtyardShape(element) {
+function courtyardShape(
+  element: CourtyardInput,
+): Omit<Courtyard, "side"> | null {
   let points = element.outline
   if (element.type === "pcb_courtyard_rect") {
-    if (!valid(element.center) || !(element.width > 0) || !(element.height > 0))
+    const { center, width, height } = element
+    if (
+      !isPoint(center) ||
+      width == null ||
+      width <= 0 ||
+      height == null ||
+      height <= 0
+    )
       return null
     const a = (element.ccw_rotation ?? 0) * degree,
       c = Math.cos(a),
@@ -63,27 +158,23 @@ function courtyardShape(element) {
       [1, 1],
       [-1, 1],
     ].map(([sx, sy]) => {
-      const x = (sx * element.width) / 2,
-        y = (sy * element.height) / 2
+      const x = (sx * width) / 2,
+        y = (sy * height) / 2
       return {
-        x: element.center.x + x * c - y * s,
-        y: element.center.y + x * s + y * c,
+        x: center.x + x * c - y * s,
+        y: center.y + x * s + y * c,
       }
     })
   }
-  if (!points?.length || !points.every(valid)) return null
-  const clean = []
-  for (const p of points)
-    if (
-      !clean.length ||
-      Math.hypot(p.x - clean.at(-1).x, p.y - clean.at(-1).y) > epsilon
-    )
-      clean.push(p)
-  if (
-    clean.length &&
-    Math.hypot(clean[0].x - clean.at(-1).x, clean[0].y - clean.at(-1).y) <
-      epsilon
-  )
+  if (!points?.length || !points.every(isPoint)) return null
+  const clean: Point[] = []
+  for (const point of points) {
+    const last = clean.at(-1)
+    if (!last || Math.hypot(point.x - last.x, point.y - last.y) > epsilon)
+      clean.push(point)
+  }
+  const last = clean.at(-1)
+  if (last && Math.hypot(clean[0].x - last.x, clean[0].y - last.y) < epsilon)
     clean.pop()
   if (clean.length < 3) return null
   // Rectangles can be clipped in one piece. Partition concave outlines so their
@@ -98,22 +189,23 @@ function courtyardShape(element) {
   return indices.length ? { points: clean, indices } : null
 }
 
-const cross = (a, b, p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
-function signedArea(points) {
+const cross = (a: Point, b: Point, p: Point) =>
+  (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+function signedArea(points: readonly Point[]) {
   let twiceArea = 0
   for (let i = 1; i + 1 < points.length; i++)
     twiceArea += cross(points[0], points[i], points[i + 1])
   return twiceArea / 2
 }
 
-function intersectConvex(subject, clip) {
+function intersectConvex(subject: Point[], clip: Point[]) {
   const winding = Math.sign(signedArea(clip))
   let points = subject
   for (let i = 0; i < clip.length; i++) {
     const a = clip[i],
       b = clip[(i + 1) % clip.length],
-      output = []
-    let previous = points.at(-1),
+      output: Point[] = []
+    let previous = points[points.length - 1],
       before = winding * cross(a, b, previous)
     for (const p of points) {
       const after = winding * cross(a, b, p)
@@ -143,7 +235,11 @@ function intersectConvex(subject, clip) {
   return { points: area < 0 ? points.reverse() : points, area: Math.abs(area) }
 }
 
-function verticesNearEdges(vertices, outline, maxGapSquared) {
+function verticesNearEdges(
+  vertices: Point[],
+  outline: Point[],
+  maxGapSquared: number,
+) {
   return vertices.some((p) =>
     outline.some(
       (a, i) =>
@@ -153,7 +249,11 @@ function verticesNearEdges(vertices, outline, maxGapSquared) {
   )
 }
 
-function courtyardsWithinGap(a, b, maxGapSquared) {
+function courtyardsWithinGap(
+  a: ProjectedCourtyard,
+  b: ProjectedCourtyard,
+  maxGapSquared: number,
+) {
   const dx = Math.max(0, a.left - b.right, b.left - a.right)
   const dy = Math.max(0, a.bottom - b.top, b.bottom - a.top)
   if (dx * dx + dy * dy > maxGapSquared) return false
@@ -173,29 +273,38 @@ function courtyardsWithinGap(a, b, maxGapSquared) {
   )
 }
 
-function padInfo(e, ports) {
+function padInfo(e: PadInput, ports: ReadonlyMap<string, Point>): Pad | null {
   const poly =
-    e.shape === "polygon" && e.points?.length >= 3 && e.points.every(valid)
+    e.shape === "polygon" &&
+    e.points &&
+    e.points.length >= 3 &&
+    e.points.every(isPoint)
       ? { outline: e.points }
       : null
-  let center = valid(e) ? e : ports.get(e.pcb_port_id)
-  if (!valid(center) && poly) {
+  let center = isPoint(e)
+    ? e
+    : e.pcb_port_id
+      ? ports.get(e.pcb_port_id)
+      : undefined
+  if (!isPoint(center) && poly) {
     const b = bounds(poly.outline)
     center = { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 }
   }
-  if (!valid(center)) return null
+  const id = e.pcb_smtpad_id ?? e.pcb_plated_hole_id
+  if (!id || !isPoint(center)) return null
+  const position = center
   const w =
     e.rect_pad_width ??
     e.outer_width ??
     e.width ??
     e.outer_diameter ??
-    2 * e.radius
+    2 * (e.radius ?? NaN)
   const h =
     e.rect_pad_height ??
     e.outer_height ??
     e.height ??
     e.outer_diameter ??
-    2 * e.radius
+    2 * (e.radius ?? NaN)
   const a = (e.rect_ccw_rotation ?? e.ccw_rotation ?? 0) * degree,
     c = Math.cos(a),
     s = Math.sin(a)
@@ -207,32 +316,15 @@ function padInfo(e, ports) {
     ? (e.radius ?? maxRadius)
     : (e.corner_radius ?? e.rect_border_radius ?? 0)
   const radius = poly ? 0 : Math.max(0, Math.min(maxRadius, requestedRadius))
-  let core = poly?.outline ?? []
-  if (!poly && Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
-    const hx = w / 2 - radius,
-      hy = h / 2 - radius
-    // A circle has one core point; a capsule has two. Elide duplicate corners.
-    const local = [[-hx, -hy]]
-    if (hx > 0) local.push([hx, -hy])
-    if (hx > 0 && hy > 0) local.push([hx, hy])
-    if (hy > 0) local.push([-hx, hy])
-    core = local.map(([x, y]) => ({
-      x: center.x + c * x - s * y,
-      y: center.y + s * x + c * y,
-    }))
-  }
-  const layers = e.layers ?? [e.layer]
   return {
-    id: e.pcb_smtpad_id ?? e.pcb_plated_hole_id,
-    center,
-    layers,
+    id,
+    center: position,
+    layers: e.layers ?? (e.layer ? [e.layer] : []),
     name: e.port_hints?.[0],
-    core,
-    radius,
-    contains(q) {
+    contains(q: Point) {
       if (poly) return onBoard(q, poly)
-      const dx = q.x - center.x,
-        dy = q.y - center.y
+      const dx = q.x - position.x,
+        dy = q.y - position.y
       const x = Math.abs(c * dx + s * dy),
         y = Math.abs(-s * dx + c * dy)
       if (
@@ -255,11 +347,22 @@ function padInfo(e, ports) {
   }
 }
 
-export function createPlacementGeometry(parts, circuit) {
-  const records = parts.map((part) => ({ part, shapes: [], pads: [] }))
-  const collisionRecords = [...records]
-  const byRef = new Map(records.map((record) => [record.part.id, record]))
-  const byPcb = new Map(
+export function createPlacementGeometry(
+  parts: readonly PlacementPart[],
+  circuit: readonly AnyCircuitElement[],
+) {
+  const records = parts.map(
+    (part): FootprintRecord & { part: PlacementPart } => ({
+      part,
+      shapes: [],
+      pads: [],
+    }),
+  )
+  const collisionRecords: FootprintRecord[] = [...records]
+  const byRef = new Map<string, FootprintRecord>(
+    records.map((record) => [record.part.id, record]),
+  )
+  const byPcb = new Map<string, FootprintRecord>(
     records.map((record) => [record.part.pcbComponentId, record]),
   )
   const pcbs = new Map(
@@ -271,6 +374,7 @@ export function createPlacementGeometry(parts, circuit) {
     circuit.filter((e) => e.type === "pcb_port").map((e) => [e.pcb_port_id, e]),
   )
   for (const e of circuit) {
+    if (!("pcb_component_id" in e) || !e.pcb_component_id) continue
     let record = byPcb.get(e.pcb_component_id)
     if (e.type === "pcb_courtyard_rect" || e.type === "pcb_courtyard_outline") {
       const shape = courtyardShape(e)
@@ -279,18 +383,24 @@ export function createPlacementGeometry(parts, circuit) {
         // A do-not-place footprint can reserve space even without a CAD model.
         const pcb = pcbs.get(e.pcb_component_id)
         if (!pcb) continue
-        const part = {
+        const part: FootprintRecord["part"] = {
           id: pcb.pcb_component_id,
           ...(pcb.footprint_origin ?? pcb.center),
           rot: pcb.rotation ?? 0,
-          side: pcb.layer,
+          side: pcb.layer === "bottom" ? "bottom" : "top",
         }
         record = { part, shapes: [], pads: [] }
         byPcb.set(pcb.pcb_component_id, record)
         byRef.set(part.id, record)
         collisionRecords.push(record)
       }
-      record.shapes.push({ ...shape, side: e.layer ?? record.part.side })
+      record.shapes.push({
+        ...shape,
+        side:
+          e.layer === "bottom" || e.layer === "top"
+            ? e.layer
+            : record.part.side,
+      })
     } else if (
       record &&
       (e.type === "pcb_smtpad" || e.type === "pcb_plated_hole")
@@ -310,17 +420,21 @@ export function createPlacementGeometry(parts, circuit) {
       width: pcb.width,
       height: pcb.height,
     })
-    if (shape)
-      record.shapes.push({ ...shape, side: pcb.layer ?? record.part.side })
+    if (shape) record.shapes.push({ ...shape, side: record.part.side })
   }
-  const origin = (id, pose) => ({
+  const origin = (id: string, pose: Pose): PlacementAnchor => ({
     id,
     x: pose.x,
     y: pose.y,
     kind: "origin",
     side: pose.side,
   })
-  const padAnchor = (id, pad, transform, side) => ({
+  const padAnchor = (
+    id: string,
+    pad: Pad,
+    transform: ReturnType<typeof footprintFrame>,
+    side: BoardSide,
+  ): PlacementAnchor => ({
     id,
     ...transform.apply(pad.center),
     kind: "pad",
@@ -328,8 +442,12 @@ export function createPlacementGeometry(parts, circuit) {
     padName: pad.name,
     side,
   })
-  function polygons(record, pose = record.part) {
-    if (pose === record.cachedPose) return record.cachedPolygons
+  function polygons(
+    record: FootprintRecord,
+    pose: Pose = record.part,
+  ): ProjectedCourtyard[] {
+    if (pose === record.cachedPose && record.cachedPolygons)
+      return record.cachedPolygons
     const transform = footprintFrame(record.part, pose)
     record.cachedPose = pose
     record.cachedPolygons = record.shapes.map((shape) => {
@@ -342,17 +460,22 @@ export function createPlacementGeometry(parts, circuit) {
         points,
         id: record.part.id,
         side:
-          pose.side === record.part.side ? shape.side : otherSide(shape.side),
+          pose.side === record.part.side
+            ? shape.side
+            : oppositeSide(shape.side),
         pieces,
       }
     })
     return record.cachedPolygons
   }
-  function courtyardIntersections(poses, changed) {
+  function courtyardIntersections(
+    poses: PoseMap,
+    changed?: ReadonlySet<string>,
+  ) {
     const shapes = collisionRecords
       .flatMap((record) => polygons(record, poses[record.part.id]))
       .sort((a, b) => a.left - b.left)
-    const found = new Map()
+    const found = new Map<string, CourtyardContact>()
     for (let i = 0; i < shapes.length; i++)
       for (let j = i + 1; j < shapes.length; j++) {
         const a = shapes[i],
@@ -365,7 +488,8 @@ export function createPlacementGeometry(parts, circuit) {
         )
           continue
         if (changed && !changed.has(a.id) && !changed.has(b.id)) continue
-        const pair = a.id < b.id ? [a.id, b.id] : [b.id, a.id],
+        const pair: [string, string] =
+            a.id < b.id ? [a.id, b.id] : [b.id, a.id],
           key = JSON.stringify(pair)
         for (const first of a.pieces)
           for (const second of b.pieces) {
@@ -382,17 +506,21 @@ export function createPlacementGeometry(parts, circuit) {
       }
     return found
   }
-  let baseline
   return {
-    courtyards(id, pose) {
+    courtyards(id: string, pose?: Pose) {
       const record = byRef.get(id)
       return record ? polygons(record, pose) : []
     },
-    nearbyCourtyards(poses, movingIds, side, maxGapMm) {
+    nearbyCourtyards(
+      poses: PoseMap,
+      movingIds: readonly string[],
+      side: BoardSide,
+      maxGapMm: number,
+    ) {
       const movingRefs = new Set(movingIds),
-        moving = [],
-        stationary = [],
-        nearby = new Set()
+        moving: ProjectedCourtyard[] = [],
+        stationary: ProjectedCourtyard[] = [],
+        nearby = new Set<ProjectedCourtyard>()
       const maxGapSquared = (maxGapMm + epsilon) ** 2
       for (const record of collisionRecords) {
         const group = movingRefs.has(record.part.id) ? moving : stationary
@@ -407,53 +535,14 @@ export function createPlacementGeometry(parts, circuit) {
         }
       return nearby
     },
-    padsOutsideBoard(id, pose, board) {
-      const record = byRef.get(id)
-      if (!record || !pose || !board) return []
-      if (record.padPose === pose && record.padBoard === board)
-        return record.outsidePads
-      const frame = footprintFrame(record.part, pose),
-        outside = []
-      for (const pad of record.pads) {
-        if (
-          pad.core.length &&
-          roundedFootprintCrossesEdge(
-            pad.core.map(frame.apply),
-            pad.radius,
-            board,
-          )
-        ) {
-          outside.push({ id: pad.id, name: pad.name })
-        }
-      }
-      record.padPose = pose
-      record.padBoard = board
-      record.outsidePads = outside
-      return outside
-    },
     courtyardIntersections,
-    overlappingCourtyardPairs(poses, changed) {
-      return new Map(
-        Array.from(courtyardIntersections(poses, changed), ([key, contact]) => [
-          key,
-          contact.refs,
-        ]),
-      )
-    },
-    newCourtyardPairs(poses) {
-      baseline ??= new Set(courtyardIntersections({}).keys())
-      return [...courtyardIntersections(poses)]
-        .filter(([key]) => !baseline.has(key))
-        .map(([, contact]) => contact.refs)
-        .sort(([a, b], [c, d]) => a.localeCompare(c) || b.localeCompare(d))
-    },
-    referenceForPart(id, pose, worldXY) {
+    referenceForPart(id: string, pose: Pose, worldXY: Point | null) {
       const record = byRef.get(id)
       if (!record || !pose) return null
-      if (!valid(worldXY)) return origin(id, pose)
+      if (!isPoint(worldXY)) return origin(id, pose)
       const t = footprintFrame(record.part, pose),
         q = t.unapply(worldXY)
-      let best = null,
+      let best: Pad | null = null,
         distance = Infinity
       for (const pad of record.pads) {
         if (!pad.layers.includes(record.part.side) || !pad.contains(q)) continue
@@ -466,19 +555,26 @@ export function createPlacementGeometry(parts, circuit) {
       return best ? padAnchor(id, best, t, pose.side) : origin(id, pose)
     },
     nearestAnchor(
-      poses,
-      point,
-      { side, ids, exclude, maxDistance = Infinity, project = (a) => a } = {},
-    ) {
-      if (!valid(point) || maxDistance < 0) return null
+      poses: PoseMap,
+      point: Point | null,
+      {
+        side,
+        ids,
+        exclude,
+        maxDistance = Infinity,
+        project = (a) => a,
+      }: AnchorSearch = {},
+    ): PlacementAnchor | null {
+      if (!isPoint(point) || maxDistance < 0) return null
       const included = ids ? new Set(ids) : null,
         skipped = exclude ? new Set(exclude) : null
-      let best = null,
+      const target = point
+      let best: PlacementAnchor | null = null,
         distance = maxDistance
-      function consider(anchor) {
+      function consider(anchor: PlacementAnchor) {
         const screen = project(anchor)
-        if (!valid(screen)) return
-        const d = Math.hypot(screen.x - point.x, screen.y - point.y)
+        if (!isPoint(screen)) return
+        const d = Math.hypot(screen.x - target.x, screen.y - target.y)
         if (
           d < distance ||
           (Math.abs(d - distance) < epsilon &&
@@ -495,7 +591,7 @@ export function createPlacementGeometry(parts, circuit) {
           t = footprintFrame(part, pose)
         if (!side || pose.side === side) consider(origin(part.id, pose))
         const sourceSide =
-          side && pose.side !== part.side ? otherSide(side) : side
+          side && pose.side !== part.side ? oppositeSide(side) : side
         for (const pad of pads)
           if (!sourceSide || pad.layers.includes(sourceSide))
             consider(padAnchor(part.id, pad, t, side ?? pose.side))
@@ -504,3 +600,5 @@ export function createPlacementGeometry(parts, circuit) {
     },
   }
 }
+
+export type PlacementGeometry = ReturnType<typeof createPlacementGeometry>

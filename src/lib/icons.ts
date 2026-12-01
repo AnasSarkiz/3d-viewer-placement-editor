@@ -1,5 +1,12 @@
+import { createSvgElement } from "./viewer-markup"
+
+type IconShape = [
+  tag: keyof SVGElementTagNameMap,
+  attributes: Record<string, string | number>,
+]
+
 /* Lucide icons, ISC license. Copyright Lucide Contributors, portions Feather, MIT. */
-const studioIconData = {
+const studioIconData: Record<string, IconShape[]> = {
   "circuit-board": [
     [
       "rect",
@@ -275,14 +282,12 @@ studioIconData["scene-rotate"] = [
     },
   ],
 ]
-export function renderIcons(container) {
-  for (const i of container.querySelectorAll("i[data-icon]")) {
-    const paths = studioIconData[i.dataset.icon]
+export function renderIcons(container: ParentNode) {
+  for (const icon of container.querySelectorAll<HTMLElement>("[data-icon]")) {
+    const paths = icon.dataset.icon && studioIconData[icon.dataset.icon]
     if (!paths) continue
-    const ns = "http://www.w3.org/2000/svg",
-      svg = document.createElementNS(ns, "svg")
-    for (const [key, value] of Object.entries({
-      class: "icon " + i.className,
+    const svg = createSvgElement("svg", {
+      class: "icon " + icon.className,
       viewBox: "0 0 24 24",
       fill: "none",
       stroke: "currentColor",
@@ -291,14 +296,11 @@ export function renderIcons(container) {
       "stroke-linejoin": "round",
       "aria-hidden": "true",
       focusable: "false",
-    }))
-      svg.setAttribute(key, value)
-    for (const [tag, attrs] of paths) {
-      const node = document.createElementNS(ns, tag)
-      for (const [k, v] of Object.entries(attrs))
-        if (k !== "key") node.setAttribute(k, v)
-      svg.append(node)
+    })
+    for (const [tag, attributes] of paths) {
+      const { key: _key, ...rest } = attributes
+      svg.append(createSvgElement(tag, rest))
     }
-    i.replaceWith(svg)
+    icon.replaceWith(svg)
   }
 }

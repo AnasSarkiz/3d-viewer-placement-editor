@@ -1,229 +1,56 @@
+import type { PlacementHistoryLayout } from "../types"
 import {
-  angleDelta,
-  footprintCorners,
-  reviseHistoryPlacement,
-} from "./placement-model.js"
-import { renderIcons } from "./icons.js"
-import { viewerMarkup, viewerSelector } from "./viewer-markup.js"
+  describeStep,
+  faceLabel,
+  fieldValue,
+  historyFields,
+  type HistoryStep,
+} from "./history-description"
+import { drawHistoryPlan } from "./history-plan"
+import { renderIcons } from "./icons"
+import { reviseHistoryPlacement } from "./placement-history-state"
+import type {
+  PlacementChangeReason,
+  PlacementModel,
+  PlacementSnapshot,
+} from "./placement-model"
+import { escapeHtml, requireElement, viewerMarkup } from "./viewer-markup"
 
-export const historyLayouts = {
+const historyLayouts: Record<PlacementHistoryLayout, string> = {
   sidebar: "History sidebar",
   timeline: "History timeline",
   log: "History log",
   compare: "Before and after",
 }
 
-const fields = [
-  { key: "x", label: "X position", unit: "mm" },
-  { key: "y", label: "Y position", unit: "mm" },
-  { key: "rot", label: "Rotation", unit: "°" },
-  { key: "side", label: "Board side" },
-]
-const format = (n) => String(Number(n.toFixed(4))).replace("-", "−")
-const signed = (n) => (n > 0 ? "+" : "") + format(n)
-const face = (side) => (side === "top" ? "Top" : "Bottom")
-const escapeHTML = (value) =>
-  String(value).replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ],
-  )
-const sameHistory = (a, b) =>
-  a.length === b.length && a.every((state, index) => state === b[index])
-const glyph = (name) => '<i data-icon="' + name + '"></i>'
+const sameHistory = (
+  a: readonly PlacementSnapshot[],
+  b: readonly PlacementSnapshot[],
+) => a.length === b.length && a.every((state, index) => state === b[index])
+const glyph = (name: string) => `<i data-icon="${name}"></i>`
 
-function describeStep(model, before, after, index) {
-  if (!before) {
-    const authored =
-      !after.$board &&
-      !after.$groups?.length &&
-      !after.$locked &&
-      !after.$lastMovedGroup?.length &&
-      model.parts.every(({ id }) =>
-        fields.every(({ key }) => after[id][key] === model.original[id][key]),
-      )
-    return {
-      index,
-      title: authored ? "Original placement" : "Starting state",
-      kind: "Start",
-      icon: "circuit-board",
-      summary: authored ? "Published PCB layout" : "First available state",
-      refs: [],
-    }
-  }
-  const refs = model.parts
-    .filter(({ id }) =>
-      fields.some(({ key }) => before[id][key] !== after[id][key]),
-    )
-    .map(({ id }) => id)
-  if (!refs.length) {
-    const previousBoard = before.$board ?? model.boardEdits.original,
-      board = after.$board ?? model.boardEdits.original
-    if (board !== previousBoard) {
-      return {
-        index,
-        title: "Edit board geometry",
-        kind: "Board",
-        icon: "board-size",
-        refs,
-        summary: format(board.width) + " × " + format(board.height) + " mm",
-      }
-    }
-    if (
-      before.$locked !== after.$locked ||
-      before.$groups !== after.$groups ||
-      before.$lastMovedGroup !== after.$lastMovedGroup
-    ) {
-      const locking = before.$locked !== after.$locked
-      return {
-        index,
-        title: locking ? "Change placement locks" : "Change component grouping",
-        kind: locking ? "Lock" : "Group",
-        icon: "component",
-        summary: locking ? "Placement lock settings" : "Component membership",
-        refs,
-      }
-    }
-    return {
-      index,
-      title: "No placement change",
-      kind: "Placement",
-      icon: "component",
-      summary: "Saved positions match the previous step",
-      refs,
-    }
-  }
-
-  const [id] = refs,
-    old = before[id],
-    next = after[id]
-  const moves = refs.some(
-    (ref) => before[ref].x !== after[ref].x || before[ref].y !== after[ref].y,
-  )
-  const rotates = refs.some((ref) => before[ref].rot !== after[ref].rot)
-  const flips = refs.some((ref) => before[ref].side !== after[ref].side)
-  const kinds = Number(moves) + Number(rotates) + Number(flips)
-  const kind =
-    kinds > 1 ? "Transform" : moves ? "Move" : rotates ? "Rotate" : "Flip"
-  const icon = {
-    Move: "move",
-    Rotate: "rotate-cw",
-    Flip: "flip-vertical-2",
-    Transform: "component",
-  }[kind]
-  const target =
-    refs.length === 1 ? model.label(id) : refs.length + " components"
-  const changes = []
-  if (old.x !== next.x) changes.push("X " + signed(next.x - old.x) + " mm")
-  if (old.y !== next.y) changes.push("Y " + signed(next.y - old.y) + " mm")
-  if (old.rot !== next.rot)
-    changes.push(signed(angleDelta(old.rot, next.rot)) + "°")
-  if (old.side !== next.side)
-    changes.push(face(old.side) + " to " + face(next.side))
-  return {
-    index,
-    title: kind + " " + target,
-    kind,
-    icon,
-    summary:
-      refs.length === 1
-        ? changes.join(" · ")
-        : refs
-            .slice(0, 2)
-            .map((id) => model.label(id))
-            .join(", ") + (refs.length > 2 ? " +" + (refs.length - 2) : ""),
-    refs,
-  }
-}
-
-function fieldValue(field, pose) {
-  if (field.key === "side") return face(pose.side)
-  return format(pose[field.key]) + (field.unit === "°" ? "°" : " " + field.unit)
-}
-
-function drawPlan(canvas, model, snapshot, view, boardFrame, active, accent) {
-  const { width, height } = canvas.getBoundingClientRect()
-  if (!width || !height) return
-  const density = Math.min(devicePixelRatio || 1, 2)
-  canvas.width = Math.round(width * density)
-  canvas.height = Math.round(height * density)
-  const ctx = canvas.getContext("2d")
-  ctx.setTransform(density, 0, 0, density, 0, 0)
-  const board = snapshot.$board ?? model.boardEdits.original
-  const { center } = boardFrame
-  const scale = Math.max(
-    0.01,
-    Math.min(
-      (width - 28) / boardFrame.width,
-      (height - 28) / boardFrame.height,
-    ),
-  )
-  const xy = ({ x, y }) => [
-    width / 2 + (x - center.x) * scale * (view === "bottom" ? -1 : 1),
-    height / 2 - (y - center.y) * scale,
-  ]
-  function polygon(points, fill, stroke) {
-    if (!points.length) return
-    ctx.beginPath()
-    ctx.moveTo(...xy(points[0]))
-    for (const point of points.slice(1)) ctx.lineTo(...xy(point))
-    ctx.closePath()
-    ctx.fillStyle = fill
-    ctx.fill()
-    ctx.strokeStyle = stroke
-    ctx.stroke()
-  }
-  polygon(board.outline, "#185448", "#123f36")
-  for (const part of model.parts) {
-    const pose = snapshot[part.id]
-    if (pose.side !== view || active.has(part.id)) continue
-    polygon(footprintCorners(part, pose), "#719285", "#416d60")
-  }
-  for (const hole of Object.values(board.holes)) {
-    ctx.beginPath()
-    ctx.arc(
-      ...xy(hole),
-      Math.max(0.5, (hole.outer * scale) / 2),
-      0,
-      2 * Math.PI,
-    )
-    ctx.fillStyle = "#b3a16b"
-    ctx.fill()
-    ctx.beginPath()
-    ctx.arc(
-      ...xy(hole),
-      Math.max(0.5, (hole.drill * scale) / 2),
-      0,
-      2 * Math.PI,
-    )
-    ctx.fillStyle = "#eef2f5"
-    ctx.fill()
-  }
-  for (const part of model.parts) {
-    const pose = snapshot[part.id]
-    if (pose.side !== view || !active.has(part.id)) continue
-    polygon(footprintCorners(part, pose), accent, "#f8fcfc")
-    ctx.beginPath()
-    ctx.arc(...xy(pose), 2, 0, 2 * Math.PI)
-    ctx.fillStyle = "#163238"
-    ctx.fill()
-  }
+interface HistoryOptions {
+  identifier: string
+  prepareChange: () => void
+  afterChange: () => void
 }
 
 export function mountPlacementHistory(
-  root,
-  model,
-  layout,
-  { identifier, prepareChange, afterChange },
+  root: HTMLElement,
+  model: PlacementModel,
+  layout: PlacementHistoryLayout,
+  { identifier, prepareChange, afterChange }: HistoryOptions,
 ) {
-  const dock = root.querySelector(".history-workspace")
-  const toggle = root.querySelector(viewerSelector("#show-placement-history"))
+  const dock = requireElement(root, ".history-workspace")
+  const toggle = requireElement<HTMLButtonElement>(
+    root,
+    "#show-placement-history",
+  )
   const modal = layout === "log"
   const timeline = layout === "timeline"
   const compare = layout === "compare"
-  const host = document.createElement(modal ? "dialog" : "aside")
+  const dialog = modal ? document.createElement("dialog") : null
+  const host = dialog ?? document.createElement("aside")
   host.id = identifier + "-placement-history"
   host.className = "placement-history"
   host.setAttribute("aria-labelledby", identifier + "-history-title")
@@ -281,37 +108,54 @@ export function mountPlacementHistory(
   )
   dock.append(host)
   renderIcons(host)
-  const $ = (selector) => host.querySelector(viewerSelector(selector))
-  const action = (name) => $('[data-history-action="' + name + '"]')
-  const list = $(modal ? ".history-table tbody" : ".history-steps")
-  const form = $(".history-form"),
-    values = $(".history-values"),
-    refPick = $("#history-ref-picker")
-  const scrubber = $("#history-scrubber"),
-    picker = $("#history-step-picker"),
-    search = $(".history-search input")
-  const beforeCanvas = $("#history-before-plan"),
-    afterCanvas = $("#history-after-plan")
+  const $ = <T extends HTMLElement = HTMLElement>(selector: string) =>
+    requireElement<T>(host, selector)
+  const action = (name: string) =>
+    $<HTMLButtonElement>(`[data-history-action="${name}"]`)
+  const list = compare
+    ? null
+    : $(modal ? ".history-table tbody" : ".history-steps")
+  const form = $<HTMLFormElement>(".history-form")
+  const editor = {
+    x: requireElement<HTMLInputElement>(form, '[name="x"]'),
+    y: requireElement<HTMLInputElement>(form, '[name="y"]'),
+    rot: requireElement<HTMLInputElement>(form, '[name="rot"]'),
+    side: requireElement<HTMLSelectElement>(form, '[name="side"]'),
+  }
+  const values = $(".history-values")
+  const refPick = $<HTMLSelectElement>("#history-ref-picker")
+  const scrubber = timeline ? $<HTMLInputElement>("#history-scrubber") : null
+  const picker = compare ? $<HTMLSelectElement>("#history-step-picker") : null
+  const search = modal ? $<HTMLInputElement>(".history-search input") : null
+  const beforeCanvas = compare
+    ? $<HTMLCanvasElement>("#history-before-plan")
+    : null
+  const afterCanvas = compare
+    ? $<HTMLCanvasElement>("#history-after-plan")
+    : null
   const message = $(".history-message")
 
-  let states = [],
-    steps = [],
-    cursor = -1,
-    selected = 0
-  let editing = false,
-    ref = null,
-    query = "",
-    lastRevision = null
+  let states: PlacementSnapshot[] = []
+  let steps: HistoryStep[] = []
+  let cursor = -1
+  let selected = 0
+  let editing = false
+  let ref: string | null = null
+  let query = ""
+  let lastRevision: {
+    before: PlacementSnapshot[]
+    after: PlacementSnapshot[]
+  } | null = null
   let planFrame = 0
 
   function updatePlans() {
     planFrame = 0
-    if (!compare || host.hidden) return
+    if (!beforeCanvas || !afterCanvas || host.hidden) return
     const before = states[Math.max(0, selected - 1)],
       after = states[selected]
     const base = model.boardEdits.original,
-      left = before.$board ?? base,
-      right = after.$board ?? base
+      left = before.board ?? base,
+      right = after.board ?? base
     const minX = Math.min(
       left.center.x - left.width / 2,
       right.center.x - right.width / 2,
@@ -333,19 +177,19 @@ export function mountPlacementHistory(
       height: maxY - minY,
       center: { x: (minX + maxX) / 2, y: (minY + maxY) / 2 },
     }
-    const leftSide = before[ref]?.side ?? "top",
-      rightSide = after[ref]?.side ?? "top"
+    const leftSide = ref ? before.poses[ref].side : "top"
+    const rightSide = ref ? after.poses[ref].side : "top"
     for (const [canvas, caption, state, side, color] of [
       [beforeCanvas, "Before", before, leftSide, "#f2c782"],
       [afterCanvas, "After", after, rightSide, "#8fd3f6"],
-    ]) {
-      const label = caption + " · " + face(side)
+    ] as const) {
+      const label = caption + " · " + faceLabel(side)
       canvas.setAttribute(
         "aria-label",
         label + (ref ? ", " + model.label(ref) : ""),
       )
       $("#history-" + caption.toLowerCase() + "-caption").textContent = label
-      drawPlan(
+      drawHistoryPlan(
         canvas,
         model,
         state,
@@ -360,10 +204,10 @@ export function mountPlacementHistory(
     if (compare && !planFrame) planFrame = requestAnimationFrame(updatePlans)
   }
   const resize = compare ? new ResizeObserver(invalidatePlans) : null
-  resize?.observe(beforeCanvas)
+  if (beforeCanvas) resize?.observe(beforeCanvas)
 
   function renderSteps() {
-    if (compare) {
+    if (picker) {
       picker.innerHTML = steps
         .slice()
         .reverse()
@@ -373,7 +217,7 @@ export function mountPlacementHistory(
             step.index +
             '">' +
             (step.index ? step.index + " · " : "") +
-            escapeHTML(step.title) +
+            escapeHtml(step.title) +
             "</option>",
         )
         .join("")
@@ -386,10 +230,11 @@ export function mountPlacementHistory(
         .toLowerCase()
         .includes(query),
     )
+    if (!list) return
     list.innerHTML = visible
       .map((step) => {
-        const title = escapeHTML(step.title),
-          summary = escapeHTML(step.summary),
+        const title = escapeHtml(step.title),
+          summary = escapeHtml(step.summary),
           icon = glyph(step.icon)
         const item =
           'data-history-step="' + step.index + '" aria-pressed="false"'
@@ -414,18 +259,22 @@ export function mountPlacementHistory(
         "aria-valuetext",
         cursor + " of " + (steps.length - 1) + " · " + steps[cursor].title,
       )
-      $("#history-position").value = cursor + " of " + (steps.length - 1)
+      $<HTMLOutputElement>("#history-position").value =
+        cursor + " of " + (steps.length - 1)
     }
-    for (const button of host.querySelectorAll("[data-history-step]")) {
+    for (const button of host.querySelectorAll<HTMLButtonElement>(
+      "[data-history-step]",
+    )) {
       const index = Number(button.dataset.historyStep)
-      const row = button.closest("tr,li")
+      const row = button.closest<HTMLElement>("tr,li")
+      if (!row) continue
       button.setAttribute("aria-pressed", String(index === selected))
       row.dataset.stepStatus =
         index === cursor ? "current" : index > cursor ? "redo" : "past"
-      row.querySelector(".history-marker").textContent =
+      requireElement(row, ".history-marker").textContent =
         index === cursor ? "Current" : index > cursor ? "Redo" : ""
     }
-    if (timeline) {
+    if (timeline && list) {
       const selectedButton = list.querySelector('[aria-pressed="true"]')
       const rail = list.getBoundingClientRect(),
         item = selectedButton?.getBoundingClientRect()
@@ -440,7 +289,7 @@ export function mountPlacementHistory(
     const step = steps[selected]
     const after = states[selected],
       before = states[Math.max(0, selected - 1)]
-    if (!step.refs.includes(ref)) ref = step.refs[0] ?? null
+    if (!ref || !step.refs.includes(ref)) ref = step.refs[0] ?? null
     $("#history-detail-title").textContent = step.title
     $(".history-step-state").textContent =
       selected === cursor
@@ -449,23 +298,25 @@ export function mountPlacementHistory(
           ? "Redo state"
           : "Earlier state"
     $(".history-step-state").hidden = timeline
-    refPick.parentElement.hidden = step.refs.length < 2
+    $(".history-ref-picker").hidden = step.refs.length < 2
     refPick.innerHTML = step.refs
       .map(
         (id) =>
           '<option value="' +
-          escapeHTML(id) +
+          escapeHtml(id) +
           '">' +
-          escapeHTML(model.label(id)) +
+          escapeHtml(model.label(id)) +
           "</option>",
       )
       .join("")
     if (ref) refPick.value = ref
     refPick.disabled = editing
     if (ref) {
+      const oldPose = before.poses[ref]
+      const newPose = after.poses[ref]
       const visibleFields = timeline
-        ? fields.filter(({ key }) => before[ref][key] !== after[ref][key])
-        : fields
+        ? historyFields.filter(({ key }) => oldPose[key] !== newPose[key])
+        : historyFields
       values.innerHTML =
         '<table class="history-difference"><thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>' +
         visibleFields
@@ -474,13 +325,13 @@ export function mountPlacementHistory(
               '<tr><th scope="row">' +
               field.label +
               "</th><td>" +
-              fieldValue(field, before[ref]) +
+              fieldValue(field, oldPose) +
               "</td><td" +
-              (before[ref][field.key] !== after[ref][field.key]
+              (oldPose[field.key] !== newPose[field.key]
                 ? ' class="history-changed"'
                 : "") +
               ">" +
-              fieldValue(field, after[ref]) +
+              fieldValue(field, newPose) +
               "</td></tr>",
           )
           .join("") +
@@ -490,7 +341,7 @@ export function mountPlacementHistory(
         steps.length === 1
           ? "Move, rotate, or flip a component to record a step."
           : step.summary
-      values.innerHTML = '<p class="history-empty">' + escapeHTML(hint) + "</p>"
+      values.innerHTML = '<p class="history-empty">' + escapeHtml(hint) + "</p>"
     }
     values.hidden = editing
     form.hidden = !editing
@@ -502,9 +353,9 @@ export function mountPlacementHistory(
     invalidatePlans()
   }
 
-  function sync(reason) {
+  function sync(reason: PlacementChangeReason) {
     const next = model.historyStates(),
-      index = model.past.length
+      index = model.historyCursor
     const changed = !sameHistory(states, next)
     if (!changed && cursor === index) return
     if (lastRevision && !sameHistory(next, lastRevision.after))
@@ -526,7 +377,7 @@ export function mountPlacementHistory(
     renderDetail()
   }
 
-  function inspect(index) {
+  function inspect(index: number) {
     if (!steps[index]) return
     if (timeline && index !== cursor) {
       jump(index)
@@ -539,7 +390,7 @@ export function mountPlacementHistory(
     markSteps()
     renderDetail()
   }
-  function jump(index) {
+  function jump(index: number) {
     prepareChange()
     if (index === cursor || !model.replaceHistory(model.historyStates(), index))
       return
@@ -548,13 +399,12 @@ export function mountPlacementHistory(
   }
   function edit() {
     if (!ref) return
-    const pose = states[selected][ref]
-    for (const { key } of fields)
-      form.elements.namedItem(key).value = String(pose[key])
+    const pose = states[selected].poses[ref]
+    for (const { key } of historyFields) editor[key].value = String(pose[key])
     editing = true
     message.textContent = ""
     renderDetail()
-    form.elements.namedItem("x").focus()
+    editor.x.focus()
   }
   function cancelEdit() {
     editing = false
@@ -563,10 +413,10 @@ export function mountPlacementHistory(
     action("edit").focus()
   }
   function open() {
-    if (modal) {
-      if (!host.open) {
-        host.showModal()
-        search.focus({ preventScroll: true })
+    if (dialog) {
+      if (!dialog.open) {
+        dialog.showModal()
+        search?.focus({ preventScroll: true })
       }
     } else host.hidden = false
     toggle.setAttribute("aria-expanded", "true")
@@ -574,7 +424,7 @@ export function mountPlacementHistory(
     invalidatePlans()
   }
   function close() {
-    if (modal) host.close()
+    if (dialog) dialog.close()
     else host.hidden = true
     toggle.setAttribute("aria-expanded", "false")
     toggle.focus({ preventScroll: true })
@@ -591,7 +441,8 @@ export function mountPlacementHistory(
 
   form.addEventListener("submit", (event) => {
     event.preventDefault()
-    const { x, y, rot, side } = form.elements
+    const { x, y, rot, side } = editor
+    if (!ref || (side.value !== "top" && side.value !== "bottom")) return
     const previous = states
     const rewritten = reviseHistoryPlacement(previous, selected, ref, {
       x: x.valueAsNumber,
@@ -611,8 +462,9 @@ export function mountPlacementHistory(
     action(ref ? "edit" : "revert").focus({ preventScroll: true })
     message.textContent = "Step updated."
   })
-  toggle.onclick = () => ((modal ? host.open : !host.hidden) ? close() : open())
-  host.addEventListener("close", () =>
+  toggle.onclick = () =>
+    (dialog ? dialog.open : !host.hidden) ? close() : open()
+  dialog?.addEventListener("close", () =>
     toggle.setAttribute("aria-expanded", "false"),
   )
   host.addEventListener("keydown", (event) => {
@@ -621,12 +473,13 @@ export function mountPlacementHistory(
     cancelEdit()
   })
   host.addEventListener("click", (event) => {
-    const step = event.target.closest("[data-history-step]")
+    if (!(event.target instanceof Element)) return
+    const step = event.target.closest<HTMLElement>("[data-history-step]")
     if (step) {
       inspect(Number(step.dataset.historyStep))
       return
     }
-    const target = event.target.closest("[data-history-action]")
+    const target = event.target.closest<HTMLElement>("[data-history-action]")
     if (!target) return
     switch (target.dataset.historyAction) {
       case "close":
@@ -665,7 +518,7 @@ export function mountPlacementHistory(
     dispose() {
       resize?.disconnect()
       if (planFrame) cancelAnimationFrame(planFrame)
-      if (modal && host.open) host.close()
+      if (dialog?.open) dialog.close()
       host.remove()
     },
   }

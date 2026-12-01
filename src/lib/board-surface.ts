@@ -1,6 +1,15 @@
+import type { Material, Object3D, Texture } from "three"
+import type { NativeViewer } from "./native-viewer"
+import type { BoardBounds, Point } from "./placement-types"
+
 // Clip only the board layers. Component meshes and the authored artwork keep
 // their world coordinates while the proposed outline grows or shrinks.
-export function createBoardSurface(native, original, perimeter, thickness) {
+export function createBoardSurface(
+  native: NativeViewer,
+  original: BoardBounds,
+  perimeter: readonly Point[],
+  thickness: number,
+) {
   const T = native.THREE,
     size = 1024,
     pad = 1
@@ -10,17 +19,18 @@ export function createBoardSurface(native, original, perimeter, thickness) {
     bottom = original.center.y - height / 2
   const domain = new T.Vector4(left, bottom, width, height)
   const enabled = { value: 0 },
-    restores = []
+    restores: (() => void)[] = []
   function mask() {
     const canvas = document.createElement("canvas")
     canvas.width = canvas.height = size
     const ctx = canvas.getContext("2d"),
       texture = new T.CanvasTexture(canvas)
+    if (!ctx) throw new Error("Could not create a board outline mask.")
     texture.generateMipmaps = false
     texture.minFilter = T.LinearFilter
     return {
       texture,
-      draw(points) {
+      draw(points: readonly Point[]) {
         ctx.setTransform(1, 0, 0, 1, 0, 0)
         ctx.fillStyle = "black"
         ctx.fillRect(0, 0, size, size)
@@ -47,7 +57,7 @@ export function createBoardSurface(native, original, perimeter, thickness) {
     staged = mask()
   authored.draw(perimeter)
   staged.draw(perimeter)
-  function clip(mat, texture, keepInside) {
+  function clip(mat: Material, texture: Texture, keepInside: boolean) {
     const compile = mat.onBeforeCompile,
       oldKey = mat.customProgramCacheKey,
       baseKey = oldKey.call(mat)
@@ -80,18 +90,20 @@ export function createBoardSurface(native, original, perimeter, thickness) {
       mat.needsUpdate = true
     })
   }
-  const patched = new Set()
+  const patched = new Set<Material>()
   const body = native.rootObject.getObjectByName("board-geom")
   const group = body?.parent ?? native.rootObject.getObjectByName("board")
-  function visit(o) {
+  function visit(o: Object3D) {
     if (o.userData.cad_component_id) return
-    if (o.isMesh)
-      for (const mat of [o.material].flat()) {
+    if (o instanceof T.Mesh) {
+      const materials: Material[] = [o.material].flat()
+      for (const mat of materials) {
         if (!patched.has(mat)) {
           clip(mat, staged.texture, true)
           patched.add(mat)
         }
       }
+    }
     for (const child of o.children) visit(child)
   }
   if (group) visit(group)
@@ -100,8 +112,12 @@ export function createBoardSurface(native, original, perimeter, thickness) {
     roughness: 0.81,
     side: T.DoubleSide,
   })
+  const bodyMaterial: Material | undefined =
+    body instanceof T.Mesh && !Array.isArray(body.material)
+      ? body.material
+      : undefined
   const edge =
-    body?.material?.clone?.() ??
+    bodyMaterial?.clone() ??
     new T.MeshStandardMaterial({ color: "#17392b", side: T.DoubleSide })
   clip(face, authored.texture, false)
   const mesh = new T.Mesh(new T.BufferGeometry(), [face, edge])
@@ -109,9 +125,9 @@ export function createBoardSurface(native, original, perimeter, thickness) {
   mesh.receiveShadow = true
   mesh.visible = false
   native.scene.add(mesh)
-  let previous = null
+  let previous: readonly Point[] | null = null
   return {
-    update(points) {
+    update(points: readonly Point[] | null) {
       if (points === previous) return
       previous = points
       enabled.value = points ? 1 : 0

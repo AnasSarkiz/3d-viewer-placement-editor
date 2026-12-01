@@ -1,38 +1,62 @@
-import { footprintFrame } from "./placement-geometry.js"
+import type { AnyCircuitElement, PcbTrace } from "circuit-json"
+import type { NativePlacementInteractions } from "./interactions"
+import type { NativeViewer } from "./native-viewer"
+import type { PlacementModel } from "./placement-model"
+import type { Point } from "./placement-types"
+import type { PlacementPart } from "./read-placement-board"
+import { footprintFrame } from "./placement-geometry"
 
-export function createRoutePreview(circuit, parts) {
+type TraceRoutePoint = PcbTrace["route"][number]
+type TracePoint = Extract<TraceRoutePoint, Point>
+interface TraceEndpoint {
+  trace: string
+  part: PlacementPart
+  end: TracePoint
+  next: TracePoint
+  other?: PlacementPart
+}
+
+export function createRoutePreview(
+  circuit: readonly AnyCircuitElement[],
+  parts: readonly PlacementPart[],
+) {
   const byPcb = new Map(parts.map((p) => [p.pcbComponentId, p]))
   const ports = new Map(
     circuit.filter((p) => p.type === "pcb_port").map((p) => [p.pcb_port_id, p]),
   )
-  const ends = []
+  const findPartAtPort = (id: string | undefined) => {
+    const componentId = id ? ports.get(id)?.pcb_component_id : undefined
+    return componentId ? byPcb.get(componentId) : undefined
+  }
+  const ends: TraceEndpoint[] = []
   for (const trace of circuit.filter((t) => t.type === "pcb_trace")) {
     const points = (trace.route ?? []).filter(
-      (p) => Number.isFinite(p.x) && Number.isFinite(p.y),
+      (p): p is TracePoint =>
+        "x" in p && "y" in p && Number.isFinite(p.x) && Number.isFinite(p.y),
     )
     if (points.length < 2) continue
     for (const [i, j, key] of [
       [0, 1, "start_pcb_port_id"],
       [points.length - 1, points.length - 2, "end_pcb_port_id"],
-    ]) {
-      const end = points[i],
-        next = points[j],
-        port = ports.get(end[key]),
-        part = byPcb.get(port?.pcb_component_id)
+    ] as const) {
+      const end = points[i]
+      const next = points[j]
+      const part =
+        end.route_type === "wire" ? findPartAtPort(end[key]) : undefined
       if (part)
         ends.push({
           trace: trace.pcb_trace_id,
           part,
           end,
           next,
-          other: byPcb.get(
-            ports.get(next.start_pcb_port_id ?? next.end_pcb_port_id)
-              ?.pcb_component_id,
-          ),
+          other:
+            next.route_type === "wire"
+              ? findPartAtPort(next.start_pcb_port_id ?? next.end_pcb_port_id)
+              : undefined,
         })
     }
   }
-  function describe(ids) {
+  function describe(ids: readonly string[]) {
     const changed = new Set(ids),
       refs = [
         ...new Set(
@@ -45,15 +69,23 @@ export function createRoutePreview(circuit, parts) {
           " existing PCB traces connected to these footprints. Reconnect moved pads on their target layers, preserve the original nets, and verify clearances before applying the layout."
       : ""
   }
-  function attach(native, gestures, model) {
-    const canvas = document.createElement("canvas"),
-      ctx = canvas.getContext("2d")
+  function attach(
+    native: NativeViewer,
+    gestures: NativePlacementInteractions,
+    model: PlacementModel,
+  ) {
+    const canvas = document.createElement("canvas")
+    const context = canvas.getContext("2d")
+    const host = native.canvas.parentElement
+    if (!context || !host)
+      throw new Error("Could not create connection guides.")
+    const ctx = context
     canvas.setAttribute("aria-hidden", "true")
     canvas.dataset.connectionGuides = ""
     canvas.hidden = true
     canvas.style.cssText =
       "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2"
-    native.canvas.parentElement.append(canvas)
+    host.append(canvas)
     let active = false,
       frame = 0
     function draw() {
@@ -70,7 +102,7 @@ export function createRoutePreview(circuit, parts) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, rect.width, rect.height)
       if (!active || !model.gesture) return
-      const plate = model.board.thickness / 2 || 0.8,
+      const plate = (model.board.thickness || 1.6) / 2,
         ids = new Set(model.gesture.ids)
       ctx.strokeStyle = "#3270ac"
       ctx.lineWidth = 1.2
@@ -87,7 +119,7 @@ export function createRoutePreview(circuit, parts) {
             ? model.poses[other.id].side === "top"
               ? 1
               : -1
-            : next.layer === "bottom"
+            : "layer" in next && next.layer === "bottom"
               ? -1
               : 1
         const a = gestures.xy(source.x, source.y, side * plate),
@@ -127,3 +159,7 @@ export function createRoutePreview(circuit, parts) {
   }
   return { describe, attach }
 }
+
+export type RouteGuides = ReturnType<
+  ReturnType<typeof createRoutePreview>["attach"]
+>

@@ -1,13 +1,26 @@
-import { Color } from "three"
+import { Color, Mesh, type Material, type Object3D } from "three"
+import type { CourtyardContact, PlacementGeometry } from "./placement-geometry"
+import { samePose } from "./placement-transform"
+import type { Pose, PoseMap } from "./placement-types"
+import type { PlacementPart } from "./read-placement-board"
 
-const equalPlacement = (a, b) =>
-  a.x === b.x && a.y === b.y && a.rot === b.rot && a.side === b.side
+export interface PlacementContact extends CourtyardContact {
+  blocker: string
+}
+
+interface ContactSnapshot {
+  contacts: Map<string, PlacementContact>
+  separated: Set<string>
+  movers: string[]
+}
+
+export type HighlightKind = "rotation" | "obstruction"
 
 // Moving an existing placement as a rigid group preserves the relation between
 // the two footprints, including when both are flipped to the other face.
-function sameRelativePose(a, b, pa, pb) {
+function sameRelativePose(a: Pose, b: Pose, pa: Pose, pb: Pose) {
   if (a.side !== b.side || pa.side !== pb.side) return false
-  function relative(p, q) {
+  function relative(p: Pose, q: Pose) {
     const angle = (p.rot * Math.PI) / 180,
       c = Math.cos(angle),
       s = Math.sin(angle)
@@ -23,15 +36,19 @@ function sameRelativePose(a, b, pa, pb) {
 }
 
 export class CourtyardContacts {
-  constructor(parts, geometry) {
-    this.parts = parts
-    this.geometry = geometry
-    this.snapshots = new WeakMap()
-    this.contacts = new Map()
-    this.separated = new Set()
-    this.movers = []
-  }
-  sync(poses, original, activeIds = []) {
+  private readonly snapshots = new WeakMap<PoseMap, ContactSnapshot>()
+  private separated = new Set<string>()
+  private authored?: Map<string, CourtyardContact>
+  private poses?: PoseMap
+  contacts = new Map<string, PlacementContact>()
+  movers: string[] = []
+
+  constructor(
+    private readonly parts: readonly PlacementPart[],
+    private readonly geometry: PlacementGeometry,
+  ) {}
+
+  sync(poses: PoseMap, original: PoseMap, activeIds: readonly string[] = []) {
     if (this.poses === poses) return
     const previous = this.poses ?? original
     this.poses = poses
@@ -45,7 +62,7 @@ export class CourtyardContacts {
     this.authored ??= this.geometry.courtyardIntersections(original)
     const changed = new Set(
       this.parts
-        .filter(({ id }) => !equalPlacement(previous[id], poses[id]))
+        .filter(({ id }) => !samePose(previous[id], poses[id]))
         .map((p) => p.id),
     )
     if (changed.size) {
@@ -62,12 +79,8 @@ export class CourtyardContacts {
       }
       for (const [key, overlap] of overlaps) {
         const [a, b] = overlap.refs
-        const movedA = Boolean(
-          original[a] && !equalPlacement(poses[a], original[a]),
-        )
-        const movedB = Boolean(
-          original[b] && !equalPlacement(poses[b], original[b]),
-        )
+        const movedA = Boolean(original[a] && !samePose(poses[a], original[a]))
+        const movedB = Boolean(original[b] && !samePose(poses[b], original[b]))
         if (
           (!movedA && !movedB) ||
           (movedA &&
@@ -99,26 +112,28 @@ export class CourtyardContacts {
       movers: this.movers,
     })
   }
-  get pairs() {
-    return [...this.contacts.values()].map((c) => c.refs)
-  }
-  get blockers() {
-    return new Set([...this.contacts.values()].map((c) => c.blocker))
-  }
 }
 
 export const ROTATION_OPACITY = 0.56
 
 // Use cached variants so changing one component never mutates shared materials.
 export class PartHighlights {
-  constructor(roots) {
-    this.roots = roots
-    this.active = new Map()
-    this.variants = new Map()
-    this.rotationMaterials = new Map()
-    this.rotationOpacity = ROTATION_OPACITY
-  }
-  update(next, rotationOpacity = ROTATION_OPACITY) {
+  private readonly active = new Map<
+    string,
+    { kind: HighlightKind; slots: Map<Mesh, Material | Material[]> }
+  >()
+  private readonly variants = new Map<Material, Map<HighlightKind, Material>>()
+  private readonly rotationMaterials = new Map<Material, number>()
+  private rotationOpacity = ROTATION_OPACITY
+
+  constructor(
+    private readonly roots: ReadonlyMap<string, readonly Object3D[]>,
+  ) {}
+
+  update(
+    next: ReadonlyMap<string, HighlightKind>,
+    rotationOpacity = ROTATION_OPACITY,
+  ) {
     if (this.rotationOpacity !== rotationOpacity) {
       this.rotationOpacity = rotationOpacity
       for (const [material, opacity] of this.rotationMaterials)
@@ -131,17 +146,17 @@ export class PartHighlights {
     }
     for (const [id, kind] of next) {
       if (this.active.has(id)) continue
-      const slots = new Map()
+      const slots = new Map<Mesh, Material | Material[]>()
       for (const root of this.roots.get(id) ?? [])
         root.traverseVisible((mesh) => {
           if (
-            !mesh.isMesh ||
+            !(mesh instanceof Mesh) ||
             mesh.userData.placementLoading ||
             !mesh.material ||
             slots.has(mesh)
           )
             return
-          const original = mesh.material
+          const original: Material | Material[] = mesh.material
           slots.set(mesh, original)
           mesh.material = Array.isArray(original)
             ? original.map((m) => this.variant(m, kind))
@@ -150,13 +165,14 @@ export class PartHighlights {
       this.active.set(id, { kind, slots })
     }
   }
-  variant(original, kind) {
+  private variant(original: Material, kind: HighlightKind): Material {
     let styles = this.variants.get(original)
     if (!styles) {
       styles = new Map()
       this.variants.set(original, styles)
     }
-    if (styles.has(kind)) return styles.get(kind)
+    const existing = styles.get(kind)
+    if (existing) return existing
     const material = original.clone()
     if (kind === "rotation") {
       material.transparent = true
@@ -165,15 +181,12 @@ export class PartHighlights {
       material.opacity = original.opacity * this.rotationOpacity
       this.rotationMaterials.set(material, original.opacity)
     } else {
-      const obstacle = kind === "obstruction",
-        hover = kind === "hover"
-      const color = new Color(
-        obstacle ? "#ee3549" : hover ? "#7bb7da" : "#48a7ee",
-      )
-      material.color?.lerp(color, obstacle ? 0.97 : hover ? 0.42 : 0.82)
-      if (material.emissive) {
+      const color = new Color("#ee3549")
+      if ("color" in material && material.color instanceof Color)
+        material.color.lerp(color, 0.97)
+      if ("emissive" in material && material.emissive instanceof Color) {
         material.emissive.copy(color)
-        material.emissiveIntensity = obstacle ? 0.28 : hover ? 0.1 : 0.22
+        if ("emissiveIntensity" in material) material.emissiveIntensity = 0.28
       }
     }
     material.userData.placementFeedback = kind

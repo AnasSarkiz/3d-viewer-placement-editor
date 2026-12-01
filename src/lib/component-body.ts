@@ -1,19 +1,40 @@
-import { Vector3 } from "three"
-import { footprintCrossesEdge, onBoard } from "./board-boundary.js"
-import { footprintFrame } from "./placement-geometry.js"
+import {
+  Mesh,
+  Vector3,
+  type Box3,
+  type BufferAttribute,
+  type InterleavedBufferAttribute,
+  type Matrix4,
+  type Object3D,
+} from "three"
+import {
+  footprintCrossesEdge,
+  onBoard,
+  type BoardBoundary,
+} from "./board-boundary"
+import { footprintFrame } from "./placement-geometry"
+import type { Point, Pose } from "./placement-types"
 
-export function convexHull(points) {
+interface MeshPiece {
+  positions: BufferAttribute | InterleavedBufferAttribute
+  index: BufferAttribute | null
+  first: number
+  last: number
+  matrix: Matrix4
+}
+
+export function convexHull<T extends Point>(points: T[]) {
   points.sort((a, b) => a.x - b.x || a.y - b.y)
   const sorted = points.filter(
     (p, i) => !i || p.x !== points[i - 1].x || p.y !== points[i - 1].y,
   )
   if (sorted.length <= 2) return sorted
-  function chain(ordered) {
-    const result = []
+  function chain(ordered: T[]) {
+    const result: T[] = []
     for (const p of ordered) {
       while (result.length >= 2) {
-        const a = result.at(-2),
-          b = result.at(-1)
+        const a = result[result.length - 2],
+          b = result[result.length - 1]
         if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0) break
         result.pop()
       }
@@ -27,20 +48,22 @@ export function convexHull(points) {
 
 // Capture the authored mesh matrices before a saved placement is applied. Mesh
 // positions already include supplier offsets and the native viewer's alignment.
-export function createComponentBody(roots) {
-  const pieces = []
+export function createComponentBody(roots: readonly Object3D[]) {
+  const pieces: MeshPiece[] = []
   for (const root of roots) {
     root.updateWorldMatrix(true, true)
     root.traverseVisible((mesh) => {
-      if (!mesh.isMesh || mesh.userData.placementLoading) return
-      const geometry = mesh.geometry,
+      if (!(mesh instanceof Mesh) || mesh.userData.placementLoading) return
+      const geometry: import("three").BufferGeometry = mesh.geometry,
         positions = geometry?.getAttribute("position")
       if (!positions) return
       const index = geometry.getIndex(),
         count = index?.count ?? positions.count
       const { start, count: limit } = geometry.drawRange
       const ranges = Array.isArray(mesh.material)
-        ? geometry.groups.filter((g) => mesh.material[g.materialIndex]?.visible)
+        ? geometry.groups.filter(
+            (g) => mesh.material[g.materialIndex ?? 0]?.visible,
+          )
         : mesh.material?.visible
           ? [{ start: 0, count }]
           : []
@@ -60,16 +83,16 @@ export function createComponentBody(roots) {
   }
   if (!pieces.length) return null
   const v = new Vector3()
-  function vertex(piece, i) {
+  function vertex(piece: MeshPiece, i: number) {
     v.fromBufferAttribute(
       piece.positions,
       piece.index ? piece.index.getX(i) : i,
     ).applyMatrix4(piece.matrix)
     return { x: v.x, y: v.y }
   }
-  let hull
+  let hull: Point[] | undefined
   return {
-    outsideOutline(part, pose, board, box) {
+    outsideOutline(part: Pose, pose: Pose, board: BoardBoundary, box?: Box3) {
       // Most parts stay far from the perimeter. Their broad-phase XY box can
       // prove containment even though it cannot prove an overhang.
       if (box && !box.isEmpty()) {

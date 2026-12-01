@@ -1,18 +1,55 @@
-import { renderIcons } from "./icons.js"
-import { viewerSelector } from "./viewer-markup.js"
+import type { PlacementMode } from "./viewport-gesture"
+import type { PivotMode } from "./placement-types"
+import type { PlacementDialog } from "./placement-dialogs"
 
-function mountAngleEntry(root, api) {
-  const panel = root.querySelector(viewerSelector("#rotation-entry")),
-    input = panel.querySelector(viewerSelector("#rotation-angle"))
-  const by = panel.querySelector(viewerSelector("#rotation-by")),
-    to = panel.querySelector(viewerSelector("#rotation-to"))
-  const reference = panel.querySelector(viewerSelector("#rotation-reference"))
+export type RotationKind = "by" | "to"
+
+interface RotationOptions {
+  angle: number
+  ref: string
+  count: number
+  anchor?: HTMLElement
+}
+
+interface RotationCommands {
+  applyRotation(kind: RotationKind, angle: number): void
+  cancelRotation(): void
+}
+
+interface DesignCommands extends RotationCommands {
+  togglePivot(): void
+  toggleOutline(): void
+  selectAll(): void
+  frameSelection(): void
+  selectNone(): void
+  toggleGrid(): void
+  setMode(mode: PlacementMode): void
+  openDialog(name: PlacementDialog): void
+  reset(): void
+}
+
+interface DesignState {
+  mode: PlacementMode | "outline"
+  pivot: PivotMode
+  selected: readonly string[]
+  grid: boolean
+}
+
+import { renderIcons } from "./icons"
+import { requireElement } from "./viewer-markup"
+
+function mountAngleEntry(root: HTMLElement, api: RotationCommands) {
+  const panel = requireElement<HTMLFormElement>(root, "#rotation-entry")
+  const input = requireElement<HTMLInputElement>(panel, "#rotation-angle")
+  const by = requireElement<HTMLButtonElement>(panel, "#rotation-by")
+  const to = requireElement<HTMLButtonElement>(panel, "#rotation-to")
+  const reference = requireElement(panel, "#rotation-reference")
   const triggers = [
     ...root.querySelectorAll('[aria-controls="' + panel.id + '"]'),
   ]
-  let target = null,
-    anchor = null,
-    kind = "by"
+  let target: RotationOptions | null = null
+  let anchor: HTMLElement | null = null
+  let kind: RotationKind = "by"
   function position() {
     if (!target) return
     const rect = anchor?.getBoundingClientRect(),
@@ -27,7 +64,7 @@ function mountAngleEntry(root, api) {
     let left = x + (width - w) / 2,
       top = y + height - h - margin
     if (rect?.width) {
-      const tools = anchor.closest(".design-toolset")?.getBoundingClientRect()
+      const tools = anchor?.closest(".design-toolset")?.getBoundingClientRect()
       if (
         tools &&
         tools.height > tools.width &&
@@ -48,7 +85,8 @@ function mountAngleEntry(root, api) {
     panel.style.top =
       Math.max(y + margin, Math.min(top, y + height - margin - h)) + "px"
   }
-  function setKind(next) {
+  function setKind(next: RotationKind) {
+    if (!target) return
     kind = next
     by.setAttribute("aria-pressed", String(kind === "by"))
     to.setAttribute("aria-pressed", String(kind === "to"))
@@ -65,7 +103,7 @@ function mountAngleEntry(root, api) {
   }
   by.onclick = () => setKind("by")
   to.onclick = () => setKind("to")
-  panel.querySelector(viewerSelector("#rotation-close")).onclick = () =>
+  requireElement<HTMLButtonElement>(panel, "#rotation-close").onclick = () =>
     api.cancelRotation()
   panel.onkeydown = (e) => {
     if (e.key !== "Escape") return
@@ -78,13 +116,13 @@ function mountAngleEntry(root, api) {
     if (panel.reportValidity() && Number.isFinite(input.valueAsNumber))
       api.applyRotation(kind, input.valueAsNumber)
   }
-  function showRotation(options) {
+  function showRotation(options: RotationOptions) {
     target = options
     anchor =
       options.anchor?.getClientRects().length &&
       !options.anchor.closest(".menu-popup")
         ? options.anchor
-        : root.querySelector(viewerSelector("#design-mode-rotate"))
+        : requireElement(root, "#design-mode-rotate")
     panel.hidden = false
     for (const button of triggers) button.setAttribute("aria-expanded", "true")
     setKind("by")
@@ -94,7 +132,8 @@ function mountAngleEntry(root, api) {
   }
   function hideRotation() {
     if (!target) return
-    target = anchor = null
+    target = null
+    anchor = null
     panel.hidden = true
     for (const button of triggers) button.setAttribute("aria-expanded", "false")
     window.removeEventListener("resize", position)
@@ -104,20 +143,23 @@ function mountAngleEntry(root, api) {
   return { showRotation, hideRotation }
 }
 
-function installMenus(root, signal) {
-  const entries = [...root.querySelectorAll(".viewport-menu")].map((group) => ({
-    group,
-    trigger: group.querySelector(".menu-trigger"),
-    popup: group.querySelector(".menu-popup"),
-  }))
-  let active = null
+function installMenus(root: HTMLElement, signal: AbortSignal) {
+  const entries = [...root.querySelectorAll<HTMLElement>(".viewport-menu")].map(
+    (group) => ({
+      group,
+      trigger: requireElement<HTMLButtonElement>(group, ".menu-trigger"),
+      popup: requireElement(group, ".menu-popup"),
+    }),
+  )
+  type Menu = (typeof entries)[number]
+  let active: Menu | null = null
   function close() {
     if (!active) return
     active.popup.hidden = true
     active.trigger.setAttribute("aria-expanded", "false")
     active = null
   }
-  function open(entry) {
+  function open(entry: Menu) {
     close()
     entry.popup.hidden = false
     entry.trigger.setAttribute("aria-expanded", "true")
@@ -147,9 +189,11 @@ function installMenus(root, signal) {
       event.preventDefault()
       if (active !== entry) open(entry)
       const items = [
-        ...popup.querySelectorAll("button:not([hidden]):not(:disabled)"),
+        ...popup.querySelectorAll<HTMLButtonElement>(
+          "button:not([hidden]):not(:disabled)",
+        ),
       ].filter((button) => button.getClientRects().length)
-      const index = items.indexOf(document.activeElement)
+      const index = items.findIndex((item) => item === document.activeElement)
       const last = items.length - 1
       const next =
         event.key === "Home"
@@ -164,12 +208,13 @@ function installMenus(root, signal) {
       items[next]?.focus()
     })
     popup.addEventListener("click", (event) => {
-      if (event.target.closest("button")) close()
+      if (event.target instanceof Element && event.target.closest("button"))
+        close()
     })
     group.addEventListener("focusout", (event) => {
       if (
         active === entry &&
-        event.relatedTarget &&
+        event.relatedTarget instanceof Node &&
         !group.contains(event.relatedTarget)
       )
         close()
@@ -178,26 +223,40 @@ function installMenus(root, signal) {
   document.addEventListener(
     "pointerdown",
     (event) => {
-      if (active && !active.group.contains(event.target)) close()
+      if (
+        active &&
+        event.target instanceof Node &&
+        !active.group.contains(event.target)
+      )
+        close()
     },
     { capture: true, signal },
   )
   window.addEventListener("resize", close, { signal })
 }
 
-export function installDesignUI(root, api, signal) {
-  const $ = (selector) => root.querySelector(viewerSelector(selector))
-  const tools = [...root.querySelectorAll(".design-toolset [data-mode]")]
+export function installDesignUI(
+  root: HTMLElement,
+  api: DesignCommands,
+  signal: AbortSignal,
+) {
+  const $ = <T extends HTMLElement = HTMLElement>(selector: string) =>
+    requireElement<T>(root, selector)
+  const tools = [
+    ...root.querySelectorAll<HTMLButtonElement>(".design-toolset [data-mode]"),
+  ]
   const grid = $("#viewport-grid")
-  const clear = $("#select-none")
-  const frame = $("#frame-selection")
+  const clear = $<HTMLButtonElement>("#select-none")
+  const frame = $<HTMLButtonElement>("#frame-selection")
   const selectionRule = $(".selection-rule")
   const handleSettingsMenu = $(".menu-tool-settings")
   for (const button of tools) {
-    button.onclick = () =>
-      button.dataset.mode === "outline"
-        ? api.toggleOutline()
-        : api.setMode(button.dataset.mode)
+    button.onclick = () => {
+      const mode = button.dataset.mode
+      if (mode === "outline") api.toggleOutline()
+      else if (mode === "pan" || mode === "move" || mode === "rotate")
+        api.setMode(mode)
+    }
   }
   $("#part-search").onclick = () => api.openDialog("parts")
   $("#select-all").onclick = () => api.selectAll()
@@ -211,7 +270,7 @@ export function installDesignUI(root, api, signal) {
   installMenus(root, signal)
   const angleEntry = mountAngleEntry(root, api)
   renderIcons(root)
-  function refresh(state) {
+  function refresh(state: DesignState) {
     for (const button of tools) {
       const value = String(button.dataset.mode === state.mode)
       if (button.getAttribute("aria-pressed") !== value)
@@ -226,7 +285,7 @@ export function installDesignUI(root, api, signal) {
     grid.title = state.grid ? "Hide grid" : "Show grid"
     const usePivot = state.pivot === "pivot"
     const label = usePivot ? "Pivot" : "Center"
-    const value = pivotSetting.querySelector(".setting-value")
+    const value = requireElement(pivotSetting, ".setting-value")
     if (value.textContent !== label) value.textContent = label
     pivotSetting.setAttribute("aria-pressed", String(usePivot))
     pivotSetting.setAttribute("aria-label", "Handle position, " + label)

@@ -1,19 +1,52 @@
+import type { Point } from "./placement-types"
+
+export interface BoardBoundary {
+  outline?: readonly Point[]
+  center?: Point
+  width?: number
+  height?: number
+}
+
+interface Edge {
+  a: Point
+  b: Point
+  dx: number
+  dy: number
+  length: number
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
+
+interface BoundaryProfile {
+  edges: Edge[]
+  convex: boolean
+}
+
 // PCB units are millimetres. Treat a point within 0.1 micrometre of the
 // perimeter as touching; several registry outlines contain a repeated endpoint.
 const EPS = 0.0001
-const preparedOutlines = new WeakMap()
-const cross = (ax, ay, bx, by) => ax * by - ay * bx
+const preparedOutlines = new WeakMap<BoardBoundary, BoundaryProfile>()
+const cross = (ax: number, ay: number, bx: number, by: number) =>
+  ax * by - ay * bx
 
-function prepare(board) {
+function prepare(board: BoardBoundary) {
   let profile = preparedOutlines.get(board)
   if (profile) return profile
   let source = board.outline
   if (!source?.length) {
-    if (!Number.isFinite(board.width) || !Number.isFinite(board.height))
+    const { width, height } = board
+    if (
+      width == null ||
+      height == null ||
+      !Number.isFinite(width) ||
+      !Number.isFinite(height)
+    )
       return null
     const { x = 0, y = 0 } = board.center || {}
-    const w = board.width / 2,
-      h = board.height / 2
+    const w = width / 2,
+      h = height / 2
     source = [
       { x: x - w, y: y - h },
       { x: x + w, y: y - h },
@@ -21,15 +54,15 @@ function prepare(board) {
       { x: x - w, y: y + h },
     ]
   }
-  const points = []
+  const points: Point[] = []
   for (const p of source) {
     const last = points.at(-1)
     if (!last || Math.hypot(last.x - p.x, last.y - p.y) > EPS) points.push(p)
   }
+  const last = points[points.length - 1]
   if (
     points.length > 2 &&
-    Math.hypot(points[0].x - points.at(-1).x, points[0].y - points.at(-1).y) <=
-      EPS
+    Math.hypot(points[0].x - last.x, points[0].y - last.y) <= EPS
   )
     points.pop()
   if (points.length < 3) return null
@@ -62,7 +95,7 @@ function prepare(board) {
   return profile
 }
 
-function contains(p, profile) {
+function contains(p: Point, profile: BoundaryProfile) {
   let inside = false
   for (const e of profile.edges) {
     if (p.y < e.minY || p.y > e.maxY) continue
@@ -81,12 +114,15 @@ function contains(p, profile) {
   return inside
 }
 
-export function onBoard(point, board) {
+export function onBoard(point: Point, board: BoardBoundary) {
   const profile = prepare(board)
   return !profile || contains(point, profile)
 }
 
-export function footprintCrossesEdge(corners, board) {
+export function footprintCrossesEdge(
+  corners: readonly Point[],
+  board: BoardBoundary,
+) {
   const profile = prepare(board)
   if (!profile) return false
   if (corners.some((point) => !contains(point, profile))) return true
@@ -102,7 +138,7 @@ export function footprintCrossesEdge(corners, board) {
     if (length <= EPS) continue
     const fractions = [0, 1],
       tEps = EPS / length
-    const add = (t) => {
+    const add = (t: number) => {
       if (t > tEps && t < 1 - tEps) fractions.push(t)
     }
     for (const e of profile.edges) {
@@ -135,7 +171,7 @@ export function footprintCrossesEdge(corners, board) {
   return false
 }
 
-export function pointSegmentDistanceSquared(p, a, b) {
+export function pointSegmentDistanceSquared(p: Point, a: Point, b: Point) {
   const dx = b.x - a.x,
     dy = b.y - a.y,
     lengthSquared = dx * dx + dy * dy
@@ -148,39 +184,4 @@ export function pointSegmentDistanceSquared(p, a, b) {
   const x = p.x - a.x - t * dx,
     y = p.y - a.y - t * dy
   return x * x + y * y
-}
-
-// A rounded rectangular land is its inset rectangle swept by a disk.
-// For a pill the inset is a line segment, and for a circle it is one point.
-export function roundedFootprintCrossesEdge(core, radius, board) {
-  if (footprintCrossesEdge(core, board)) return true
-  if (radius <= EPS) return false
-  const profile = prepare(board)
-  if (!profile) return false
-  const threshold = (radius - EPS) ** 2
-  for (let i = 0; i < core.length; i++) {
-    const a = core[i],
-      b = core[(i + 1) % core.length]
-    const left = Math.min(a.x, b.x) - radius,
-      right = Math.max(a.x, b.x) + radius
-    const bottom = Math.min(a.y, b.y) - radius,
-      top = Math.max(a.y, b.y) + radius
-    for (const edge of profile.edges) {
-      if (
-        edge.minX > right ||
-        edge.maxX < left ||
-        edge.minY > top ||
-        edge.maxY < bottom
-      )
-        continue
-      if (
-        pointSegmentDistanceSquared(a, edge.a, edge.b) < threshold ||
-        pointSegmentDistanceSquared(b, edge.a, edge.b) < threshold ||
-        pointSegmentDistanceSquared(edge.a, a, b) < threshold ||
-        pointSegmentDistanceSquared(edge.b, a, b) < threshold
-      )
-        return true
-    }
-  }
-  return false
 }
