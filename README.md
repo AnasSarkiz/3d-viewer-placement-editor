@@ -26,6 +26,8 @@ Open **03-history → Shapr3D** in Cosmos for a populated RP2040 history. Select
 
 ## Embedding
 
+The package bundles the renderer, WebAssembly, and Circuit JSON declarations. The host provides React and React DOM.
+
 ```tsx
 import { CircuitJson3dPlacementViewer } from "@tscircuit/circuit-json-3d-placement-viewer"
 import "@tscircuit/circuit-json-3d-placement-viewer/styles.css"
