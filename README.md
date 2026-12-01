@@ -24,6 +24,8 @@ The Cosmos fixtures include an offline Sensor hub board, the published RP2040 mo
 
 ## Embedding
 
+The package bundles the renderer, WebAssembly, and Circuit JSON declarations. The host provides React and React DOM.
+
 ```tsx
 import { CircuitJson3dPlacementViewer } from "@tscircuit/circuit-json-3d-placement-viewer"
 import "@tscircuit/circuit-json-3d-placement-viewer/styles.css"
