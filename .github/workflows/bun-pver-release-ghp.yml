@@ -1,0 +1,53 @@
+# Created using @tscircuit/plop (npm install -g @tscircuit/plop)
+name: Publish to GitHub Packages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: package-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'v')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      # Install public dependencies before configuring the scoped publish registry.
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - run: bun run build
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: "@tscircuit"
+          package-manager-cache: false
+      - name: Release with pver
+        run: npx --yes pver@0.0.43 release
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify public CDN package
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          PACKAGE_URL="https://jscdn.tscircuit.com/@tscircuit/3d-viewer-placement-editor/$VERSION.tgz"
+          PACKAGE_DIR=$(mktemp -d)
+          curl --fail --retry 12 --retry-all-errors --retry-delay 10 "$PACKAGE_URL" -o "$PACKAGE_DIR/editor.tgz"
+          tar -xzf "$PACKAGE_DIR/editor.tgz" -C "$PACKAGE_DIR"
+          test -s "$PACKAGE_DIR/package/dist/index.js"
+          test -s "$PACKAGE_DIR/package/dist/index.css"
+          test -s "$PACKAGE_DIR/package/dist/index.d.ts"
+          node -e 'const local = require("./package.json"); const published = require(process.argv[1]); if (published.name !== local.name || published.version !== local.version) throw new Error("CDN package mismatch")' "$PACKAGE_DIR/package/package.json"
+          printf 'Released @tscircuit/3d-viewer-placement-editor@%s\n\n%s\n' "$VERSION" "$PACKAGE_URL" >> "$GITHUB_STEP_SUMMARY"
